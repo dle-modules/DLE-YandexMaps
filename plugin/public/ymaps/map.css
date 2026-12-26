@@ -1,0 +1,228 @@
+/*
+ * MPG — дизайн-токены v1.1
+ * Канон для скилла mpg-design: значения живут здесь, извне ничего не подгружается.
+ * Живой просмотр: assets/styleguide.html. Нормы и обоснование: references/tokens.md.
+ *
+ * Источник значений — дизайн-код MPG_TooPack (docs/DESIGN.md, web/config-wizard.html,
+ * gui/themes/toopack.json), те же роли.
+ *
+ * Правила:
+ *   1. Новые цвета не заводятся — только роли из этого файла.
+ *   2. Тема переключается атрибутом data-theme="light|dark" (чистый HTML) или
+ *      data-mantine-color-scheme="light|dark" (Mantine ставит его сам).
+ *   3. Каждая пара «текст/фон» проверена по WCAG 2.2 (см. комментарий с ratio).
+ */
+
+/* ══ Светлая тема ══════════════════════════════════════════════════════ */
+.ymaps {
+  color-scheme: light;
+
+  /* Поверхности */
+  --bg: #F8F9FA;            /* фон окна и страницы */
+  --panel: #FFFFFF;         /* панель, поле, меню, всплывающий слой */
+  --panel2: #F1F3F5;        /* доп. поверхность: предпросмотр, дорожка сегментов, код */
+  --panel3: #E9ECEF;        /* шапка списка, заливка нейтральной кнопки */
+  --border: #E9ECEF;        /* разделитель, рамка панели */
+  --border-input: #CED4DA;  /* декоративная рамка поля */
+  --border-control: #7D858D;/* рамка поля, когда по ней нужно узнавать контрол: 3.74 */
+  --overlay: rgba(20, 21, 23, 0.40);
+
+  /* Текст */
+  --text: #141517;          /* основной: 18.27 на --panel, 17.33 на --bg */
+  --muted-text: #5C636B;    /* читаемый вторичный (подсказки, метаданные): 6.08 */
+  --muted: #868E96;         /* только декор: иконки, точки, разделительные глифы */
+  --placeholder: #ADB5BD;
+
+  /* Акцент */
+  --accent: #00A4BD;        /* фирменная бирюза, включённый тумблер, фокус */
+  --accent-button: #007C90; /* заливка кнопки с белым текстом */
+  --accent-hover: #006D80;
+  --accent-active: #005E70;
+  --accent-text: #006C7E;   /* ссылки и акцентный текст: 6.09 на --panel */
+  --accent-tint: rgba(0, 164, 189, 0.08);
+  --accent-tint-strong: rgba(0, 164, 189, 0.14);
+  --focus-ring: rgba(0, 164, 189, 0.25);
+  --on-accent: #FFFFFF;     /* на кнопке: 4.90, hover: 6.00, active: 7.41 */
+
+  /* Статусы: маркер/иконка и текст различаются по контрасту */
+  --ok: #2F9E44;
+  --ok-text: #237032;       /* 6.11 на --panel, 5.50 на --panel2 */
+  --ok-bg: #EBFBEE;
+  --warn: #F76707;
+  --warn-text: #B45309;     /* 5.02 на --panel, 4.62 на --warn-bg */
+  --warn-bg: #FFF4E6;
+  --err: #E03131;
+  --err-text: #C92A2A;      /* 5.46 на --panel, 4.51 на --err-bg */
+  --err-bg: #FFE3E3;
+  --info: #00A4BD;
+  --info-text: #006C7E;
+  --info-bg: rgba(0, 164, 189, 0.08);
+
+  /* Подсветка JSON5 и кода (DESIGN.md §3.5) */
+  --syn-key: #0550AE;
+  --syn-string: #116329;
+  --syn-number: #8250DF;
+  --syn-bool: #CF222E;
+  --syn-comment: #626C76;
+
+  /* Опасная кнопка (DESIGN.md §6): заливка одна в обеих темах, подпись белая */
+  --danger-button: #B82525;
+
+  /* Совместимость с мастером */
+  --msg-ok-bg: var(--ok-bg);
+  --msg-warn-bg: var(--warn-bg);
+  --msg-err-bg: var(--err-bg);
+
+  /* Тумблер */
+  --knob: #FFFFFF;
+  --knob-on: #FFFFFF;
+
+  /* Курсоры и отключённое состояние */
+  --cursor-clickable: pointer;
+  --cursor-disabled: not-allowed;
+  --btn-disabled-bg: #E9ECEF;
+  --btn-disabled-text: #ADB5BD;
+
+  /* Тени */
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.10);
+  --shadow-pop: 0 4px 12px rgba(0, 0, 0, 0.12);
+
+  /* Шрифты */
+  --sans: system-ui, 'Segoe UI', Roboto, sans-serif;          /* дословно из config-wizard.html */
+  --mono: ui-monospace, 'Cascadia Mono', Consolas, monospace;  /* дословно из config-wizard.html */
+
+  /* Роли начертаний */
+  --fw-regular: 400;
+  --fw-medium: 500;
+  --fw-semibold: 600;
+
+  /* Кегли (веб). Desktop-колонка — в docs/DESIGN.md */
+  --fs-page: 20px;
+  --fs-title: 17px;
+  --fs-h3: 15px;
+  --fs-body: 14px;
+  --fs-label: 13.5px;
+  --fs-control: 13.5px;
+  --fs-hint: 12.5px;
+  --fs-micro: 11.5px;
+  --fs-code: 13px;
+
+  /* Ритм: шаг 4 px, допускается 2 px для волосяных зазоров */
+  --gap-hair: 2px;
+  --gap-xs: 4px;
+  --gap-sm: 8px;
+  --gap-md: 12px;
+  --gap-lg: 16px;
+  --gap-xl: 20px;
+  --gap-2xl: 24px;
+  --gap-3xl: 32px;
+
+  /* Радиусы */
+  --radius-inner: 2px;      /* вложенный сегмент внутри дорожки */
+  --radius: 4px;            /* панель, поле, кнопка, бейдж, сообщение */
+  --radius-lg: 8px;         /* всплывающий слой: диалог, попап, уведомление */
+  --radius-full: 999px;     /* тумблер, точка статуса, пилюля */
+
+  /* Движение */
+  --dur-fast: 100ms;        /* цвет, рамка, фон */
+  --dur-base: 150ms;        /* трансформация, шеврон, тумблер */
+  --ease: cubic-bezier(0.2, 0, 0.2, 1);
+}
+
+/* ══ Тёмная тема ══════════════════════════════════════════════════════ */
+.ymaps[data-theme='dark'],
+.ymaps[data-mantine-color-scheme='dark'] {
+  color-scheme: dark;
+
+  --bg: #141517;
+  --panel: #1A1B1E;
+  --panel2: #25262B;
+  --panel3: #2C2E33;
+  --border: #25262B;
+  --border-input: #373A40;
+  --border-control: #6C737D; /* 3.60 на --panel */
+  --overlay: rgba(0, 0, 0, 0.55);
+
+  --text: #C1C2C5;          /* 9.67 на --panel, 10.26 на --bg */
+  --muted-text: #9B9DA1;    /* 6.34 на --panel, 5.56 на --panel2 */
+  --muted: #909296;
+  --placeholder: #5C5F66;
+
+  --accent: #00A4BD;
+  --accent-button: var(--accent);
+  --accent-hover: #22B8CF;
+  --accent-active: #109AB0;
+  --accent-text: #22B8CF;   /* 7.68 на --bg */
+  --accent-tint: rgba(0, 164, 189, 0.12);
+  --accent-tint-strong: rgba(0, 164, 189, 0.20);
+  --focus-ring: rgba(0, 164, 189, 0.35);
+  --on-accent: #141517;     /* на кнопке: 6.13, hover: 7.68, active: 5.46 */
+
+  /* В тёмной теме пастельные статусы читаемы и как текст, и как маркер */
+  --ok: #69DB7C;
+  --ok-text: #69DB7C;       /* 8.46 на своей подложке, 10.46 на --bg */
+  --ok-bg: rgba(105, 219, 124, 0.08);
+  --warn: #FCC419;
+  --warn-text: #FCC419;     /* 9.04 на своей подложке */
+  --warn-bg: rgba(252, 196, 25, 0.08);
+  --err: #FF6B6B;
+  --err-text: #FF6B6B;      /* 5.61 на своей подложке */
+  --err-bg: rgba(255, 107, 107, 0.08);
+  --info: #00A4BD;
+  --info-text: #22B8CF;
+  --info-bg: rgba(0, 164, 189, 0.12);
+
+  --syn-key: #79C0FF;
+  --syn-string: #7EE787;
+  --syn-number: #D2A8FF;
+  --syn-bool: #FF7B72;
+  --syn-comment: #8B98A5;
+
+  --knob: #909296;
+  --knob-on: #FFFFFF;
+
+  --btn-disabled-bg: #2C2E33;
+  --btn-disabled-text: #5C5F66;
+
+  --shadow: 0 1px 3px rgba(0, 0, 0, 0.40);
+  --shadow-pop: 0 6px 18px rgba(0, 0, 0, 0.55);
+}
+
+.ymaps { box-sizing:border-box; background:var(--panel); color:var(--text); padding:16px; border:1px solid var(--border); border-radius:4px; font:14px/1.5 system-ui,sans-serif; min-width:0; width:100%; margin:8px 0 }
+.ymaps .ym-grid {display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr)); gap:16px}
+.ymaps .ym-row {display:flex; align-items:center; flex-wrap:wrap; gap:8px; margin:12px 0}
+.ymaps label {display:block; flex:1 1 112px; min-width:0; margin:8px 0; font-weight:500}
+.ymaps h2 {font:600 17px system-ui; margin:0 auto 0 0}
+.ymaps :is(code,pre,small) {color:var(--muted-text); font-size:12px; overflow-wrap:anywhere; white-space:pre-wrap}
+.ymaps :is(code,pre) {font-family:var(--mono)}
+.ymaps :where(input:not([type=checkbox]),textarea,select,button):where(:not(.ym-canvas *)) {box-sizing:border-box; border:1px solid var(--border-control); border-radius:4px; min-height:34px; padding:4px 8px; color:var(--text); background:var(--panel); font:13px var(--mono); width:100%}
+.ymaps button:where(:not(.ym-canvas *)) {background:var(--panel2); width:auto; font:500 13px system-ui; cursor:pointer}
+.ymaps button.ym-primary {background:var(--accent-button); color:var(--on-accent); border-color:transparent}
+.ymaps button.ym-primary:hover {background:var(--accent-hover)}
+.ymaps button.ym-primary:active {background:var(--accent-active)}
+.ymaps :is(summary,a,input[type=checkbox],select) {cursor:pointer; color:var(--accent-text); accent-color:var(--accent)}
+.ymaps :focus-visible {outline:2px solid var(--accent); outline-offset:2px}
+.ymaps [role=status]:not(:empty) {padding:8px 12px; margin:8px 0; border-left:3px solid var(--accent); background:var(--accent-tint)}
+.ymaps [role=status].ym-error {color:var(--err-text); background:var(--err-bg); border-color:var(--err)}
+.ymaps .ym-canvas {max-width:100%; overflow:hidden}
+.ymaps .ym-canvas[hidden] {display:none}
+.ymaps ol {max-height:300px; overflow:auto}
+
+.ymaps-editor { display:flex; flex-wrap:wrap; gap:var(--sp-3); min-width:0; margin-block:var(--sp-3) }
+.ymaps-editor > label { flex:1 1 112px; min-width:0 }
+.ymaps-editor .ym-row, [data-filters] { display:flex; flex-wrap:wrap; gap:var(--sp-2) }
+.ymaps-editor > :is(.ym-row,.ym-canvas,[role=status]) { flex-basis:100% }
+.ymaps-editor .form-control { width:100% }
+.ymaps-editor [role=status], [data-preview-status] { color:var(--muted); font-size:var(--fs-ui) }
+.ymaps-editor .ym-error, [data-preview-status].ym-error { color:var(--bad-ink) }
+[data-ym-admin] [hidden] { display:none !important }
+
+.article-control[hidden]:has(+ .ymaps-editor) { display:none !important }
+
+[data-anchor-map] { position:relative; isolation:isolate; overflow:hidden }
+[data-anchor-map]:has(.ym-canvas:not([hidden]):not(:empty))::after {
+  content:""; position:absolute; inset:0; pointer-events:none; z-index:3000;
+  background:linear-gradient(#c22548,#c22548) center/1px 100% no-repeat,
+             linear-gradient(#c22548,#c22548) center/100% 1px no-repeat;
+}
+[data-ym-admin] .panel__f { flex-wrap:wrap; gap:var(--sp-2) }
