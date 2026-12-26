@@ -1,5 +1,5 @@
 /**!
- * DLE-YandexMaps — Бесплатный модуль Яндекс Карт для DLE
+ * DLE-YandexMaps. Бесплатный модуль Яндекс Карт для DLE
  *
  * @author     ПафНутиЙ <pafnuty10@gmail.com>
  * @link       https://git.io/v9irg
@@ -287,11 +287,11 @@ function init() {
       demoMap.events.add('click', function (e) {
         var coords = e.get('coords');
 
-        // Если метка уже создана – просто передвигаем ее
+        // Если метка уже есть, перемещаем её.
         if (myPlacemark) {
           myPlacemark.geometry.setCoordinates(coords);
         }
-        // Если нет – создаем.
+        // Если нет, создаём.
         else {
           myPlacemark = createPlacemark(coords);
           demoMap.geoObjects.add(myPlacemark);

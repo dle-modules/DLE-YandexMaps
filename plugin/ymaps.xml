@@ -1,0 +1,153 @@
+<?xml version="1.0" encoding="utf-8"?>
+<dleplugin>
+<name>Яндекс.Карты</name>
+<icon>public/ymaps/icon.svg</icon>
+<description>Добавляет карту с метками новостей. Координаты можно задать в админке или при быстром редактировании на сайте. Для каждой категории можно выбрать свою иконку метки.</description>
+<version>4.0.0</version>
+<dleversion>22.0</dleversion>
+<versioncompare>greater</versioncompare>
+<notice><![CDATA[<h3>Яндекс.Карты 4.0.0 для DLE 22.0 и выше</h3>
+<p>Плагин хранит одну точку на новость. На сайте можно показать карту отдельной публикации или собрать несколько меток на одной карте.</p>
+<h3>1. Настройте поле координат</h3>
+<p>В списке плагинов нажмите "Настройки плагина" под описанием Яндекс.Карт. Выберите существующее дополнительное поле новости или нажмите "Создать поле в DLE".</p>
+<p>Для нового поля укажите имя geo и тип "Одна строка". Включите безопасный режим. Оставьте поле необязательным, без значения по умолчанию, ограничения длины, переводов, повторений и ссылок. Проверьте доступ групп и категории. Вернитесь в настройки, проверьте выбор поля и сохраните настройки.</p>
+<h3>2. Настройте карту</h3>
+<p>Укажите ключ JavaScript API Яндекс Карт для домена сайта, центр и масштаб. В разделе "Метки категорий" выберите значок для каждой категории. Сохраните изменения.</p>
+<p>Карта в редакторе и предпросмотре включается отдельно. Проверьте условия своего тарифа для закрытых страниц. Плагин не проверяет ключ. Без загрузки карты координаты можно вводить вручную.</p>
+<p>В разделе "Управление картой" можно включить линейку, пробки, построение и редактирование маршрута. Эти кнопки по умолчанию выключены.</p>
+<p>В разделе "Метки категорий" откройте предпросмотр. Смена категории или значка сразу обновляет метку на карте. В разделе "Тексты меток" проверьте подстановку заголовка и номера новости. Чтобы показать текст на карте, выберите вид метки "подпись".</p>
+<p>В разделе "Метки категорий" нажмите "Добавить свою иконку". В разделе "Свои иконки" выберите одну из четырёх заготовок, создайте копию или загрузите PNG либо WebP до 1 МБ и 512 × 512 пикселей. Для загрузки нужны PHP GD и доступ на запись в uploads/ymaps. Файл загружается сразу.</p>
+<p>Задайте название и размер. Пересечение линий показывает координаты новости. Совместите с ним кончик метки, меняя сдвиг по горизонтали и вертикали. Нажмите "Использовать для категории" и сохраните настройки. Изменения общей иконки действуют во всех категориях, где она выбрана. Удаление из списка сохраняет файл на сервере.</p>
+<h3>3. Добавьте точку</h3>
+<p>В редакторе новости нажмите на карту и уточните положение метки перетаскиванием. Для ручного ввода заполните широту, долготу и масштаб от 0 до 19, затем нажмите "Применить координаты". Чтобы очистить поле, нажмите "Удалить точку". Сохраните новость.</p>
+<p>На сайте выберите "Быстрое редактирование" в меню новости. Редактор координат появится автоматически, если поле доступно. После сохранения подтвердите обновление страницы.</p>
+<h3>4. Вставьте код в активный шаблон</h3>
+<p>Карта текущей новости в fullstory.tpl</p>
+<pre><code>{include file="engine/modules/ymaps.php?ymId={news-id}"}</code></pre>
+<p>Для оформления балуна скопируйте public/ymaps/templates/detail.tpl в ymaps/detail.tpl внутри активной темы. Вместо предыдущего вызова вставьте в fullstory.tpl</p>
+<pre><code>{include file="ymaps/detail.tpl"}</code></pre>
+<p>Для открытия по кнопке добавьте data-ym-popup к элементу с data-ym-card. Для редактора есть отдельный переключатель окна. Включённый поиск позволяет выбрать точку по адресу.</p>
+<p>Общая карта публикаций</p>
+<pre><code>{include file="engine/modules/ymaps.php"}</code></pre>
+<p>В разделе "Фильтры новостей" нажмите "Создать фильтр", замените предложенное имя на city и укажите ID нужных категорий. Сохраните настройки и скопируйте готовую строку из поля "Код для шаблона". Если в списке публикаций указано this, код передаст ID текущей новости. Вставьте такой код в fullstory.tpl.</p>
+<pre><code>{include file="engine/modules/ymaps.php?ymName=city"}</code></pre>
+<p>Редактор на странице добавления новости. Вставьте рядом с дополнительным полем в addnews.tpl.</p>
+<pre><code>{include file="engine/modules/ymaps.php?ymMode=editor"}</code></pre>
+<p>Данные для собственного вывода. Прочитайте JSON из textContent элемента .ymaps-data.</p>
+<pre><code>{include file="engine/modules/ymaps.php?ymMode=json&amp;ymName=all"}</code></pre>
+<p>Асинхронная карта использует тот же фильтр</p>
+<pre><code>{include file="engine/modules/ymaps.php?ymMode=remote&amp;ymName=all"}</code></pre>
+<h3>5. Проверьте результат</h3>
+<p>Очистите кеш DLE и откройте опубликованную новость с точкой. Если карта не появилась, проверьте активный шаблон, доступ к полю, ограничения ключа и журнал операций плагина. После обновления DLE проверьте журнал повторно. Работа проверена на DLE 22.0.</p>
+<h3>Обновление и удаление</h3>
+<p>Сохраните копии базы данных, шаблонов, файла engine/data/ymaps.json и своих иконок. Для обновления выберите "Загрузить новую версию плагина" в меню установленного плагина. Перед удалением уберите вызовы из шаблонов. Удалите плагин через менеджер DLE и очистите кеш. Поле с координатами можно сохранить.</p>]]></notice>
+<filedelete>1</filedelete>
+<mysqlupgrade><![CDATA[UPDATE {prefix}_admin_sections SET title='Яндекс.Карты', icon='{ymaps_icon}' WHERE name='ymaps';]]></mysqlupgrade>
+<mysqlenable><![CDATA[INSERT INTO {prefix}_admin_sections (name,title,descr,icon,allow_groups) SELECT 'ymaps','Яндекс.Карты','Метки новостей','{ymaps_icon}','1' FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM {prefix}_admin_sections WHERE name='ymaps');]]></mysqlenable>
+<mysqldisable><![CDATA[DELETE FROM {prefix}_admin_sections WHERE name='ymaps';]]></mysqldisable>
+<mysqldelete><![CDATA[DELETE FROM {prefix}_admin_sections WHERE name='ymaps';]]></mysqldelete>
+<file name="engine/skins/default.skin.php">
+<operation action="after">
+<searchcode><![CDATA[$menu_icons .= $item['svg'] ?? '';]]></searchcode>
+<replacecode><![CDATA[
+        if ($item['mod'] === 'ymaps' && !empty($item['svg'])) $icons['ymaps'] = $icon;
+]]></replacecode>
+</operation>
+</file>
+<file name="engine/inc/plugins.php">
+<operation action="after">
+<searchcode><![CDATA[}, $row['description'] );]]></searchcode>
+<replacecode><![CDATA[
+if ($row['name'] === 'Яндекс.Карты' && $row['active'] && (int)$member_id['user_group'] === 1) {
+    $row['description'] .= ' <a href="?mod=ymaps">Настройки плагина</a>';
+}
+]]></replacecode>
+</operation>
+</file>
+<file name="engine/inc/addnews.php">
+<operation action="before">
+<searchcode><![CDATA[$breadcrumb = echoheader( $lang['header_n_title'], $lang['addnews'], $admin_modules['addnews'] );]]></searchcode>
+<replacecode><![CDATA[
+$js_array[]='public/ymaps/map.js';
+$css_array[]='public/ymaps/map.css';
+]]></replacecode>
+</operation>
+<operation action="after">
+<searchcode><![CDATA[$breadcrumb = echoheader( $lang['header_n_title'], $lang['addnews'], $admin_modules['addnews'] );]]></searchcode>
+<replacecode><![CDATA[
+require_once ENGINE_DIR.'/modules/ymaps/view.php';
+try { \ymaps\editor(\ymaps\settings()); } catch (\Throwable $ymFault) { echo "Проверьте настройки карт"; }
+]]></replacecode>
+</operation>
+<operation action="after">
+<searchcode><![CDATA[$parsed_fields = DLEXFields::Parse();]]></searchcode>
+<replacecode><![CDATA[
+require_once ENGINE_DIR.'/modules/ymaps/settings.php';
+\ymaps\checkSubmission();
+]]></replacecode>
+</operation>
+</file>
+<file name="engine/inc/editnews.php">
+<operation action="before">
+<searchcode><![CDATA[$breadcrumb = echoheader( $lang['header_ed_title'], array($admin_referrer => $lang['edit_list'], '' => $lang['edit_etitle'] . ' ID: ' . (int)$row['id'] ), $admin_modules['editnews'] );]]></searchcode>
+<replacecode><![CDATA[
+$js_array[]='public/ymaps/map.js';
+$css_array[]='public/ymaps/map.css';
+]]></replacecode>
+</operation>
+<operation action="after">
+<searchcode><![CDATA[$breadcrumb = echoheader( $lang['header_ed_title'], array($admin_referrer => $lang['edit_list'], '' => $lang['edit_etitle'] . ' ID: ' . (int)$row['id'] ), $admin_modules['editnews'] );]]></searchcode>
+<replacecode><![CDATA[
+require_once ENGINE_DIR.'/modules/ymaps/view.php';
+try { \ymaps\editor(\ymaps\settings()); } catch (\Throwable $ymFault) { echo "Проверьте настройки карт"; }
+]]></replacecode>
+</operation>
+<operation action="after">
+<searchcode><![CDATA[$parsed_fields = DLEXFields::Parse($item_db[9]);]]></searchcode>
+<replacecode><![CDATA[
+require_once ENGINE_DIR.'/modules/ymaps/settings.php';
+\ymaps\checkSubmission();
+]]></replacecode>
+</operation>
+</file>
+<file name="engine/modules/addnews.php">
+<operation action="after">
+<searchcode><![CDATA[$parsed_fields = DLEXFields::Parse($xf_existing, '', false, false, $news_language !== '');]]></searchcode>
+<replacecode><![CDATA[
+require_once ENGINE_DIR.'/modules/ymaps/settings.php';
+\ymaps\checkSubmission();
+]]></replacecode>
+</operation>
+</file>
+<file name="engine/ajax/editnews.php">
+<operation action="before">
+<searchcode><![CDATA[$p_name = urlencode($row['autor']);]]></searchcode>
+<replacecode><![CDATA[
+require_once ENGINE_DIR.'/modules/ymaps/view.php';
+try {
+    \ymaps\quickEditor($xfbuffer, $xfields, $xfieldsdata, $_ROOT_DLE_URL);
+} catch (\Throwable $ymFault) {
+    // Keep the original DLE input when the map configuration cannot be read.
+}
+]]></replacecode>
+</operation>
+<operation action="after">
+<searchcode><![CDATA[$parsed_fields = DLEXFields::Parse($row['xfields'], '', false, false, $news_language !== '');]]></searchcode>
+<replacecode><![CDATA[
+require_once ENGINE_DIR.'/modules/ymaps/settings.php';
+\ymaps\checkSubmission();
+]]></replacecode>
+</operation>
+</file>
+<file name="engine/modules/show.full.php">
+<operation action="before">
+<searchcode><![CDATA[if (stripos ( $tpl->copy_template, "fullimage-" ) !== false) {]]></searchcode>
+<replacecode><![CDATA[
+if (stripos($tpl->copy_template, '[ymaps]') !== false) {
+    require_once ENGINE_DIR.'/modules/ymaps/card.php';
+    $tpl->copy_template = \ymaps\cards($tpl->copy_template,$row);
+}
+]]></replacecode>
+</operation>
+</file>
+</dleplugin>
