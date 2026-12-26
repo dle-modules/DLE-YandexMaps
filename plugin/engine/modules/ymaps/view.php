@@ -5,8 +5,10 @@ defined("DATALIFEENGINE") || exit;
 require_once __DIR__.'/settings.php';
 
 function browser(array $c, bool $editor=false): array {
-    $options = array_intersect_key($c,array_flip(['key','detail','field','height','controls','center','cluster','label','hint','balloon']));
+    $options = array_intersect_key($c,array_flip(['key','remote','detail','field','height','controls','center','cluster','label','hint','balloon']));
     if ($editor) {
+        $options['styles']=$c['styles'];
+        $options['editorPopup']=$c['editorPopup'];
         $options['enabled'] = (bool)$c['editor'];
         if (!$options['enabled']) unset($options['key']);
     }

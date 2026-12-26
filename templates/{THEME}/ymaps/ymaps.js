@@ -1,7 +1,7 @@
 /* eslint-disable no-undef */
 /* eslint-env es5 */
 /** !
- * DLE-YandexMaps — Бесплатный модуль Яндекс Карт для DLE
+ * DLE-YandexMaps. Бесплатный модуль Яндекс Карт для DLE
  *
  * @author     ПафНутиЙ <pafnuty10@gmail.com>
  * @link       https://git.io/v9irg
@@ -134,11 +134,11 @@ var ymapsStart = function(mapConfig) {
       if (!coords) {
         coords = res.get('coords');
       }
-      // Если метка уже создана – просто передвигаем ее
+      // Если метка уже есть, перемещаем её.
       if (myPlacemark) {
         myPlacemark.geometry.setCoordinates(coords);
       } else {
-        // Если нет – создаем.
+        // Если нет, создаём.
         myPlacemark = methods.createPlacemark(coords);
         addnewsMap.geoObjects.add(myPlacemark);
 

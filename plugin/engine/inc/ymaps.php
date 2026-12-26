@@ -40,6 +40,7 @@ if ($_SERVER['REQUEST_METHOD']==='POST') {
         $ymMessage = $e instanceof InvalidArgumentException || $e instanceof RuntimeException ? $e->getMessage() : 'Проверьте значения полей и попробуйте снова';
     }
 }
+$ymThemeIcons = ymaps\themeIcons();
 $js_array[]='public/ymaps/map.js';
 $css_array[]='public/ymaps/map.css';
 echoheader('Яндекс.Карты','Настройки');
@@ -63,9 +64,7 @@ $ymInput = static function($name,$value,$attrs='type="text"') {
 $ymSwitch = static function($id,$checked,$name=null) {
     return '<input class="switch" type="checkbox" id="ymaps-'.$id.'" name="'.($name ?? $id).'" value="'.($name===null?1:$id).'"'.($checked?' checked':'').'>';
 };
-$ymColors = ['blue'=>'Синий','red'=>'Красный','green'=>'Зелёный','orange'=>'Оранжевый','violet'=>'Фиолетовый','gray'=>'Серый',
-    'black'=>'Чёрный','brown'=>'Коричневый','darkBlue'=>'Тёмно-синий','darkGreen'=>'Тёмно-зелёный','darkOrange'=>'Тёмно-оранжевый',
-    'lightBlue'=>'Голубой','night'=>'Ночной','olive'=>'Оливковый','pink'=>'Розовый','yellow'=>'Жёлтый'];
+
 ?>
 <div class="setwrap" data-ym-settings>
 <aside class="setnav panel">
@@ -93,56 +92,71 @@ foreach ($ymFields as $name=>$field) {
     $options .= '<option value="'.h($name).'"'.($ym['field']===$name?' selected':'').'>'.h($field['description'].' · '.$name).'</option>';
 }
 $ymRow('field','Поле координат','<select class="uniform" id="ymaps-field" name="field" required>'.$options.'</select>
-<a href="'.$ymAction.'?mod=xfields&amp;action=add" target="_blank" rel="noopener">Создать поле в DLE</a>',
-    'Здесь хранятся координаты метки новости.');
+<a href="'.$ymAction.'?mod=xfields&amp;action=add" target="_blank" rel="noopener" data-create-field>Создать поле в DLE</a>',
+    'Создайте текстовое поле и вернитесь на эту вкладку. Список обновится автоматически.');
 foreach (['lat'=>['Широта',-90,90],'lon'=>['Долгота',-180,180],'zoom'=>['Масштаб',0,19]] as $key=>[$label,$min,$max]) {
     $ymRow("center[$key]",$label,$ymInput("center[$key]",$ym['center'][$key],'type="number" step="'.($key==='zoom'?'1':'any').'" min="'.$min.'" max="'.$max.'" required'),"От $min до $max");
 }
 $ymRow('height','Высота карты, пиксели',$ymInput('height',$ym['height'],'type="number" min="240" max="1200" required'),'От 240 до 1200');
 $ymRow('cluster','Группировать близкие метки',$ymSwitch('cluster',$ym['cluster']));
+$ymRow('editorPopup','Открывать карту редактора в окне',$ymSwitch('editorPopup',$ym['editorPopup']));
 $ymRow('editor','Загружать карту в админке',$ymSwitch('editor',$ym['editor']),'Включает карту в редакторе и предпросмотре.');
-elseif ($id==='controls'):
+?>
+<div class="panel__f"><button type="button" class="btn" data-center-map>Выбрать центр на карте</button></div>
+<div class="ym-canvas" hidden></div><div class="panel__f" data-preview-status role="status"></div>
+<?php elseif ($id==='controls'):
 foreach (ymaps\CONTROLS as $key=>[$label,$help]) {
     $ymRow($key,$label,$ymSwitch($key,in_array($key,$ym['controls'],true),'controls[]'),$help);
 }
 elseif ($id==='markers'): ?>
-<div class="panel__f">Различайте новости на карте по цвету и форме метки. Например, для музеев выберите синий круг, а для кафе — оранжевую точку. Базовый стиль действует для всех категорий без своей метки. Откройте предпросмотр и меняйте стиль. Чтобы применить его на сайте, сохраните настройки.</div>
+<div class="panel__f">Различайте новости на карте по цвету и форме метки. Например, выберите синий круг для музеев и оранжевую точку для кафе. Базовый стиль действует для всех категорий без своей метки. Откройте предпросмотр и меняйте стиль. Чтобы применить его на сайте, сохраните настройки.</div>
 <?php
 $options='<option value="0">Базовый стиль</option>';
 foreach ($cat_info as $key=>$item) $options.='<option value="'.(int)$key.'">'.h($item['name']).' · '.(int)$key.'</option>';
 $ymRow('category','Категория','<select id="ymaps-category" class="uniform" data-category>'.$options.'</select>','Если у новости несколько категорий, используется первая с назначенным стилем.');
 $options='';
-foreach ($ymColors as $color=>$name) {
+foreach (ymaps\MARKER_COLORS as $color=>$name) {
     $options.='<optgroup label="'.$name.'">';
-    foreach (['DotIcon'=>'точка','Icon'=>'метка','CircleIcon'=>'круг','CircleDotIcon'=>'круг с точкой','StretchyIcon'=>'подпись'] as $suffix=>$caption) {
+    foreach (ymaps\MARKER_FAMILIES as $suffix=>$caption) {
         $options.='<option value="islands#'.$color.$suffix.'">'.$name.' · '.$caption.'</option>';
     }
     $options.='</optgroup>';
 }
+$options.='<optgroup label="Свой цвет">';
+foreach (ymaps\CUSTOM_COLORS as $suffix=>$caption) {
+    $options.='<option data-custom-color value="islands#'.$suffix.'">'.$caption.' · свой цвет</option>';
+}
+$options.='</optgroup>';
 $ymRow('style','Вид метки','<select class="uniform" id="ymaps-style" data-preset><optgroup label="Свои иконки" data-custom-options></optgroup>'.$options.'</select>');
 ?>
 <div class="panel__f">
+<label hidden data-color-row>Цвет метки <input type="color" data-color value="#007c90"></label>
 <button type="button" class="btn" data-open-icons>Добавить свою иконку</button>
 <button type="button" class="btn" data-inherit>Вернуть базовый стиль</button>
 <button type="button" class="btn" data-preview>Предпросмотр</button>
 </div>
-<div class="ym-canvas"></div><div class="panel__f" data-preview-status role="status">Для просмотра метки нажмите «Предпросмотр».</div>
+<div class="ym-canvas"></div><div class="panel__f" data-preview-status role="status">Для просмотра метки нажмите "Предпросмотр".</div>
 <?php elseif ($id==='icons'): ?>
 <div class="panel__f">Загрузите изображение или выберите иконку для редактирования. Изменения применятся ко всем категориям с этой иконкой после сохранения настроек.</div>
 <?php
 $ymRow('library','Иконка','<select class="uniform" id="ymaps-library" data-library></select>');
+if ($ymThemeIcons) {
+    $options='<option value="">Выберите файл</option>';
+    foreach ($ymThemeIcons as $key=>$icon) $options.='<option value="'.$key.'">'.h($icon['name']).'</option>';
+    $ymRow('theme','Из темы','<select id="ymaps-theme" data-theme-icons="'.h(ymaps\json($ymThemeIcons)).'">'.$options.'</select>');
+}
 $ymRow('upload','Добавить свою иконку','<input class="form-control" id="ymaps-upload" type="file" accept="image/png,image/webp" data-upload>','PNG или WebP до 1 МБ, не более 512 × 512 пикселей. Файл загружается сразу.');
 ?>
 <div class="panel__f" data-upload-status role="status"></div>
 <div data-icon-fields>
 <?php
 $ymRow('iconName','Название',$ymInput('iconName','','type="text" maxlength="64" required'));
-$ymRow('path','Файл иконки',$ymInput('path','','type="text" required pattern="/(public|uploads)/ymaps/[a-zA-Z0-9_\-]+\.(png|webp)"'),'Можно указать путь к готовому файлу в /public/ymaps/ или /uploads/ymaps/.');
+$ymRow('path','Файл иконки',$ymInput('path','','type="text" required data-icon-pattern="'.h(ymaps\ICON_PATH).'"'),'Можно указать путь к готовому файлу в /public/ymaps/ или /uploads/ymaps/.');
 foreach (['width'=>'Ширина','sizeY'=>'Высота','offsetX'=>'Сдвиг по горизонтали','offsetY'=>'Сдвиг по вертикали'] as $key=>$label) {
     $ymRow($key,$label.', пиксели',$ymInput($key,0,'type="number" required min="'.(str_starts_with($key,'offset')?-512:1).'" max="512"'));
 }
 ?>
-<div class="panel__f">Пересечение линий — точные координаты. Совместите с ним кончик метки. Отрицательные значения сдвигают изображение влево и вверх.</div>
+<div class="panel__f">Пересечение линий показывает координаты новости. Совместите с ним кончик метки. Отрицательные значения сдвигают изображение влево и вверх.</div>
 <div class="panel__f">
 <button type="button" class="btn" data-anchor>По центру снизу</button>
 <button type="button" class="btn" data-duplicate>Создать копию</button>
@@ -154,7 +168,7 @@ foreach (['width'=>'Ширина','sizeY'=>'Высота','offsetX'=>'Сдвиг
 </div>
 <?php elseif ($id==='filters'): ?>
 <div class="panel__f">Фильтр определяет, какие новости с координатами попадут на одну карту. Он не меняет публикации и права доступа. Карты без параметра ymName используют фильтр all.</div>
-<div class="panel__f">Например, для карты кафе создайте фильтр cafe, укажите ID категории кафе в поле «Категории» и сохраните настройки. Вставьте код в нужное место шаблона. Для другой карты можно создать отдельный фильтр.</div>
+<div class="panel__f">Например, для карты кафе создайте фильтр cafe, укажите ID категории кафе в поле "Категории" и сохраните настройки. Вставьте код в нужное место шаблона. Для другой карты можно создать отдельный фильтр.</div>
 <div class="panel__f" data-filters><button type="button" class="btn btn--sm" data-add-filter>Создать фильтр</button></div>
 <div class="panel__h"><h2 data-filter-title></h2><button class="btn btn--danger btn--sm" type="button" data-delete-filter>Удалить фильтр</button></div>
 <?php
@@ -174,17 +188,17 @@ elseif ($id==='text'):
 $example = isset($db) ? $db->super_query("SELECT id,title FROM ".PREFIX."_post WHERE approve=1 AND date<=NOW() ORDER BY id DESC LIMIT 1") : [];
 $exampleTitle = html_entity_decode(strip_tags(stripslashes($example['title'] ?? 'Открытие музея на набережной')),ENT_QUOTES,'UTF-8');
 ?>
-<div class="panel__f">Вместо {title} появится заголовок новости, вместо {id} — её номер. Измените текст, чтобы сразу увидеть результат в примере ниже.</div>
+<div class="panel__f">Плагин подставит заголовок новости вместо {title} и её номер вместо {id}. Измените текст, чтобы сразу увидеть результат в примере ниже.</div>
 <?php
 foreach (['hint'=>'Подсказка','label'=>'Подпись','balloon'=>'Балун'] as $key=>$label) {
     $ymRow($key,$label,$ymInput($key,$ym[$key]),match ($key) {
         'hint'=>'Появляется при наведении на метку.',
-        'label'=>'Текст на самой карте. Для длинного текста выберите вид метки «подпись».',
+        'label'=>'Текст на самой карте. Для длинного текста выберите метку с подписью.',
         'balloon'=>'Ссылка на новость в окне, которое открывается по нажатию на метку.'
     });
 }
 ?>
-<div class="panel__h"><h2>Пример для новости №<span data-example-id><?=intval($example['id'] ?? 123)?></span> «<span data-example-title><?=h($exampleTitle)?></span>»</h2></div>
+<div class="panel__h"><h2>Пример для новости №<span data-example-id><?=intval($example['id'] ?? 123)?></span> (<span data-example-title><?=h($exampleTitle)?></span>)</h2></div>
 <?php foreach (['label'=>'На метке','hint'=>'При наведении','balloon'=>'При нажатии'] as $key=>$label): ?>
 <div class="srow"><div class="srow__t"><?=$label?></div><div class="srow__f"><output data-example="<?=$key?>"></output></div></div>
 <?php endforeach; ?>

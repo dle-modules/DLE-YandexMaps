@@ -1,5 +1,7 @@
 # Redactors
 /.idea/
+/node_modules/
+/dist/
 
 
 # Installed DLE

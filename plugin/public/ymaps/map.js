@@ -17,12 +17,69 @@
   const escape = s => s.replace(/[&<>"'{}[\]$]/g, c => '&#'+c.charCodeAt(0)+';');
   const link = f => /^(?:https?:\/\/|\/(?!\/))/i.test(f.properties.url) ? f.properties.url : '?newsid='+f.id;
   const formatText = (tpl,title,id) => tpl.replace(/\{(title|id)\}/g, (_,k) => k==='title' ? title : id);
-  function convert(f, c) {
+  // Rebuild a small, inert subset of the theme markup before passing it to the SDK.
+  function cardContent(root) {
+    const card = root.closest('[data-ym-card]');
+    const props = {};
+    if (!card) return props;
+    for (const [name,key] of [['hint','hintContent'],['label','iconContent'],['balloon','balloonContentBody']]) {
+      const tpl = card.querySelector('template[data-ym-'+name+']');
+      if (!tpl) continue;
+      if (name!=='balloon') {
+        props[key] = escape(tpl.content.textContent.trim());
+        continue;
+      }
+      const box = document.createElement('div');
+      function append(parent,node) {
+        if (node.nodeType===3) return parent.append(node.data);
+        if (node.nodeType!==1 || !/^(?:A|IMG|P|DIV|SPAN|B|I|STRONG|EM|BR|UL|OL|LI|SMALL|FIGURE|FIGCAPTION|H[2-6])$/.test(node.tagName)) return;
+        const el = document.createElement(node.tagName);
+        if (/^(IMG|A)$/.test(node.tagName)) {
+          const attr = node.tagName==='IMG'?'src':'href';
+          const value = node.getAttribute('data-src') || node.getAttribute(attr);
+          if (!value) return;
+          let url;
+          try { url = new URL(value, document.baseURI); } catch { return; }
+          if (!['http:','https:'].includes(url.protocol)) return;
+          el.setAttribute(attr,url.href);
+          if (attr==='src') el.alt=node.getAttribute('alt') || '';
+        }
+        if (node.className) el.className=node.className;
+        parent.append(el);
+        for (const child of node.childNodes) append(el,child);
+      }
+      for (const child of tpl.content.childNodes) append(box,child);
+      props[key] = box.innerHTML.replace(/[{}[\]$]/g,c=>'&#'+c.charCodeAt(0)+';');
+    }
+    return props;
+  }
+
+  function popup(root,content) {
+    const button=document.createElement('button');
+    button.type='button';
+    button.className='ym-open';
+    button.textContent='Открыть карту';
+    const dialog=document.createElement('dialog');
+    dialog.className='ym-dialog';
+    const close=document.createElement('button');
+    close.type='button';
+    close.textContent='Закрыть карту';
+    close.onclick=()=>dialog.close();
+    content.before(button,dialog);
+    dialog.append(close,content);
+    button.onclick=()=>{
+      dialog.showModal();
+      mounted.get(root)?.map?.container?.fitToViewport();
+    };
+    dialog.onclose=()=>button.focus();
+  }
+
+  function convert(f, c, props={}) {
     const {title, style} = f.properties;
     const text = tpl => escape(formatText(tpl,title,f.id));
     return {type:'Feature', id:f.id, geometry:{type:'Point', coordinates:[...f.geometry.coordinates].reverse()},
-      options:style, properties:{hintContent:text(c.hint), iconContent:text(c.label),
-        balloonContentBody:'<a href="'+escape(link(f))+'">'+text(c.balloon)+'</a>'}};
+      options:style, properties:{clusterCaption:escape(title),hintContent:text(c.hint), iconContent:text(c.label),
+        balloonContentBody:'<a href="'+escape(link(f))+'">'+text(c.balloon)+'</a>',...props}};
   }
   if (typeof document === 'undefined') {
     module.exports = {point,convert};
@@ -82,6 +139,24 @@
   }
   function list(root) {
     const c = JSON.parse(root.dataset.ymMap);
+    if (c.remote) {
+      const state = {};
+      mounted.set(root,state);
+      const controller = new AbortController();
+      state.cleanup=()=>controller.abort();
+      status(root,'Загрузка меток…');
+      fetch(c.remote,{signal:controller.signal,credentials:'same-origin'}).then(async response=>{
+        if (!response.ok) throw Error();
+        const data = await response.json();
+        if (!root.isConnected) return;
+        delete c.remote;
+        root.dataset.ymMap=JSON.stringify(c);
+        root.querySelector('.ymaps-data').textContent=JSON.stringify(data);
+        status(root,'Точек · '+data.features.length+(data.truncated?' · выборка ограничена':''));
+        list(root);
+      }).catch(()=>{if (root.isConnected) status(root,'Не удалось загрузить метки',true)});
+      return;
+    }
     const {features} = JSON.parse(root.querySelector('.ymaps-data').textContent);
     if (!features.length) {
       root.querySelector('.ym-canvas').hidden = true;
@@ -89,6 +164,8 @@
       mounted.set(root,{});
       return;
     }
+    const props = c.detail ? cardContent(root) : {};
+    if (root.closest('[data-ym-popup]')) popup(root,root.querySelector('.ym-canvas'));
     const ol = root.querySelector('ol');
     let shown = ol.children.length;
     if (shown<features.length) {
@@ -106,6 +183,7 @@
         more.hidden = shown>=features.length;
       };
       ol.after(more);
+      if (!shown) more.click();
     }
     mount(root,async state => {
       const api = await load(c.key);
@@ -117,11 +195,12 @@
       m.geoObjects.add(manager);
       for (let i=0;i<features.length;i+=500) {
         if (!root.isConnected) return;
-        manager.add({type:'FeatureCollection',features:features.slice(i,i+500).map(f=>convert(f,c))});
+        manager.add({type:'FeatureCollection',features:features.slice(i,i+500).map(f=>convert(f,c,props))});
         if (i+500<features.length) await new Promise(requestAnimationFrame);
       }
       if (!c.detail && features.length>1 && manager.getBounds()) m.setBounds(manager.getBounds(),{checkZoomRange:true,zoomMargin:36});
       if (!c.detail && features.length===1) m.setCenter([lat,lon],first.properties.zoom);
+      root.dispatchEvent(new CustomEvent('ymaps:ready',{bubbles:true,detail:{map:m,manager}}));
     });
   }
 
@@ -170,31 +249,51 @@
         actions.before(label);
       }
     }
-    let marker, current, m, api;
+    let marker, current, m, api, revision=0, syncingZoom=false;
+    for (const input of Object.values(inputs)) input.addEventListener('input',()=>revision++);
+    const categories=(field.form || document).querySelector('select[name="category[]"],select[name="category"],select#category');
+    function editorStyle() {
+      for (const option of categories?.selectedOptions || []) {
+        if (c.styles?.[option.value]) return c.styles[option.value];
+      }
+      return c.style;
+    }
+    function refreshStyle() {display(current,false)}
+    categories?.addEventListener('change',refreshStyle);
+    if (c.editorPopup && c.enabled) popup(root,root.querySelector('.ym-canvas'));
     function display(p, syncInputs=true) {
       current = p;
       if (syncInputs) for (const k in inputs) inputs[k].value = p?.[k] ?? (k==='zoom' ? c.center.zoom : '');
       if (marker) m.geoObjects.remove(marker);
       marker = null;
       if (m && p) {
-        marker = new api.Placemark([p.lat,p.lon],{}, {...c.style,draggable:true});
+        marker = new api.Placemark([p.lat,p.lon],{}, {...editorStyle(),draggable:true});
         marker.events.add('dragend',()=>place(marker.geometry.getCoordinates()));
         m.geoObjects.add(marker);
       }
     }
-    function write(p) {
+    function write(p,zoomOnly=false) {
       if (field.disabled || field.readOnly) return;
       field.value = p ? JSON.stringify(p) : '';
-      display(p);
-      field.dispatchEvent(new Event('input',{bubbles:true}));
-      field.dispatchEvent(new Event('change',{bubbles:true}));
-      status(root,p ? 'Точка выбрана. Сохраните новость' : 'Точка удалена. Сохраните новость');
+      // Search may zoom before getResult resolves. Keep any pending coordinates.
+      if (zoomOnly) {
+        current=p;
+        inputs.zoom.value=p.zoom;
+      }
+      syncingZoom=zoomOnly;
+      try {
+        field.dispatchEvent(new Event('input',{bubbles:true}));
+        field.dispatchEvent(new Event('change',{bubbles:true}));
+      } finally { syncingZoom=false; }
+      if (!zoomOnly) status(root,p ? 'Точка выбрана. Сохраните новость' : 'Точка удалена. Сохраните новость');
     }
     function place([lat,lon]) {
       const p = point({lat,lon,zoom:Math.round(m.getZoom())});
       if (p) write(p);
     }
     function read() {
+      if (syncingZoom) return;
+      revision++;
       display(point(field.value));
       if (quick) field.hidden = !field.value || !!current;
       if (native) field.closest('.article-control').hidden = !field.value || !!current;
@@ -226,15 +325,32 @@
       if (!field.isConnected) return;
       m = map(state,root,api,c,current || c.center);
       display(current,false);
+      const search=m.controls?.get('searchControl');
+      if (search) {
+        search.options.set('noPlacemark',true);
+        search.events.add('resultselect',async event=>{
+          const request=++revision;
+          try {
+            const result=await search.getResult(event.get('index'));
+            if (request===revision && field.isConnected && root.isConnected) place(result.geometry.getCoordinates());
+          } catch {
+            if (request===revision) status(root,'Не удалось определить координаты адреса',true);
+          }
+        });
+      }
       m.events.add('click',e=>place(e.get('coords')));
       m.events.add('boundschange',e=>{
         if (current && e.get('newZoom')!==e.get('oldZoom')) {
           const next = point({...current,zoom:Math.round(e.get('newZoom'))});
-          if (next) write(next);
+          if (next) write(next,true);
         }
       });
     });
-    Object.assign(mounted.get(root),{field,cleanup:()=>field.removeEventListener('change',read)});
+    Object.assign(mounted.get(root),{field,cleanup:()=>{
+      revision++;
+      categories?.removeEventListener('change',refreshStyle);
+      field.removeEventListener('change',read);
+    }});
   }
 
   function admin(root) {
@@ -243,7 +359,7 @@
     const tabs = root.closest('[data-ym-settings]').querySelectorAll('[data-ym-tab]');
     const field = name => root.elements.namedItem(name);
     const section = name => root.querySelector('[data-ym-section="'+name+'"]');
-    const views = {markers:{},icons:{},text:{}};
+    const views = {main:{},markers:{},icons:{},text:{}};
     const category = root.querySelector('[data-category]');
     const preset = root.querySelector('[data-preset]');
     const styles = JSON.parse(field('styles').value);
@@ -251,7 +367,34 @@
     const library = root.querySelector('[data-library]');
     const inherit = root.querySelector('[data-inherit]');
     const uploadStatus = root.querySelector('[data-upload-status]');
+    const iconPath = new RegExp('^(?:'+field('path').dataset.iconPattern+')$','i');
+    field('path').addEventListener('input',validatePath);
+    function validatePath() {
+      const path=field('path');
+      path.setCustomValidity(iconPath.test(path.value)?'':'Проверьте путь к иконке');
+    }
     const imageFields = ['iconName','path','width','sizeY','offsetX','offsetY'].map(field);
+    const color=root.querySelector('[data-color]');
+    const themeIcons=root.querySelector('[data-theme-icons]');
+    if (themeIcons) themeIcons.onchange=()=>{
+      if (!themeIcons.value) return;
+      addIcon(JSON.parse(themeIcons.dataset.themeIcons)[themeIcons.value]);
+      themeIcons.value='';
+    };
+    root.querySelector('[data-create-field]').onclick=()=>{
+      const select=field('field');
+      const known=new Set([...select.options].map(o=>o.value));
+      window.addEventListener('focus',async ()=>{
+        try {
+          const response=await fetch(root.action,{cache:'no-store'});
+          const doc=new DOMParser().parseFromString(await response.text(),'text/html');
+          const added=[...doc.querySelectorAll('#ymaps-field option')].filter(o=>!known.has(o.value));
+          for (const o of added) select.add(new Option(o.text,o.value));
+          if (added.length===1) select.value=added[0].value;
+          window.DLEselect?.(select,'instance')?.refresh();
+        } catch { status(section('main'),'Обновите страницу для выбора нового поля',true); }
+      },{once:true});
+    };
     let active;
     function show(tab,update=true) {
       if (![...tabs].some(link=>link.dataset.ymTab===tab)) tab='main';
@@ -266,7 +409,7 @@
       root.action = root.action.split('#')[0]+hash;
       if (views[tab]?.map) views[tab].map.container?.fitToViewport();
       if (tab==='icons' && library.value) preview(tab,!views.icons.map);
-      else if (views[tab]?.map) preview(tab,false);
+      else if (tab!=='main' && views[tab]?.map) preview(tab,false);
     }
     const restore = () => show(location.hash.replace(/^#ymaps-/,''),false);
     window.addEventListener('hashchange',restore);
@@ -300,6 +443,8 @@
     }
     function selectCategory() {
       const style = styles[category.value] || styles[0];
+      color.closest('label').hidden=!style.iconColor;
+      color.value=style.iconColor || '#007c90';
       preset.value = style.preset || style.iconId;
       window.DLEselect?.(preset,'instance')?.render();
       field('styles').value = JSON.stringify(styles);
@@ -309,6 +454,11 @@
     category.onchange = selectCategory;
     preset.onchange = () => {
       styles[category.value] = icons[preset.value] ? {iconId:preset.value} : {preset:preset.value};
+      if (preset.selectedOptions[0]?.hasAttribute('data-custom-color')) styles[category.value].iconColor=color.value;
+      selectCategory();
+    };
+    color.oninput=()=>{
+      styles[category.value]={preset:preset.value,iconColor:color.value};
       selectCategory();
     };
     inherit.onclick = () => {
@@ -350,6 +500,7 @@
       const values = [icon.name,icon.iconImageHref,...icon.iconImageSize,...icon.iconImageOffset];
       field('iconName').setCustomValidity('');
       imageFields.forEach((el,i)=>el.value=values[i]);
+      validatePath();
       if (active==='icons') preview('icons',!views.icons.map);
     }
     function changeIcon() {
@@ -519,6 +670,7 @@
       closeMaps();
       for (const tab of Object.keys(views)) status(section(tab),'Карта выключена в основных настройках');
     });
+    root.querySelector('[data-center-map]').onclick = () => preview('main',true);
     root.querySelector('[data-preview]').onclick = () => preview('markers',true);
     root.querySelector('[data-example-map]').onclick = () => preview('text',true);
     restore();
@@ -546,10 +698,10 @@
         const icon = icons[tab==='icons'?library.value:style.iconId];
         let options;
         if (icon) {
-          if (!/^\/(public|uploads)\/ymaps\/[a-zA-Z0-9_-]+\.(png|webp)$/.test(icon.iconImageHref)) throw Error('Проверьте путь к иконке');
+          if (!iconPath.test(icon.iconImageHref)) throw Error('Проверьте путь к иконке');
           options={iconLayout:'default#image',iconImageHref:icon.iconImageHref,
             iconImageOffset:icon.iconImageOffset,iconImageSize:icon.iconImageSize};
-        } else if (style.preset) options = {preset:style.preset};
+        } else if (style.preset) options = {...style};
         else throw Error('Выберите иконку');
         const controls=tab==='icons'?[]:data.getAll('controls[]');
         const height=tab==='icons'?360:Math.min(600,Math.max(240,+data.get('height')));
@@ -559,10 +711,27 @@
         const props = tab==='icons'?{}:{iconContent:escape(sample('label')),hintContent:escape(sample('hint')),
           balloonContentBody:'<a href="'+escape(root.dataset.newsBase)+'?newsid='+id+'" target="_blank" rel="noopener">'+escape(sample('balloon'))+'</a>'};
         if (reset) v.center=[p.lat,p.lon];
+        if (tab==='main') options.draggable=true;
         v.marker = new api.Placemark(v.center,props,options);
+        if (tab==='main') {
+          const sync=coords=>{
+            const [lat,lon]=coords;
+            const zoom=Math.round(m.getZoom());
+            if (!point({lat,lon,zoom})) return;
+            v.center=coords;
+            for (const [k,value] of Object.entries({lat,lon,zoom})) field('center['+k+']').value=value;
+          };
+          v.marker.events.add('dragend',()=>sync(v.marker.geometry.getCoordinates()));
+          m.events.add('click',e=>{
+            const coords=e.get('coords');
+            v.marker.geometry.setCoordinates(coords);
+            sync(coords);
+          });
+          m.events.add('boundschange',()=>sync(v.center));
+        }
         m.geoObjects.add(v.marker);
         if (reset && active===tab && tab!=='icons') panel.querySelector('.ym-canvas').scrollIntoView({block:'nearest'});
-        status(panel,tab==='icons'?'Точка привязки — пересечение линий.':'Пример для новости №'+id+'. Наведите на метку или нажмите на неё.');
+        status(panel,tab==='main'?'Нажмите на карту или переместите метку. Затем сохраните настройки.':tab==='icons'?'Точка привязки находится на пересечении линий.':'Пример для новости №'+id+'. Наведите на метку или нажмите на неё.');
       } catch(e) {
         if (token!==v.token) return;
         if (v.marker && v.map) v.map.geoObjects.remove(v.marker);

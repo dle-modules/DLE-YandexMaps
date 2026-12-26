@@ -1,16 +1,16 @@
 /*
- * MPG — дизайн-токены v1.1
+ * Дизайн-токены MPG v1.1
  * Канон для скилла mpg-design: значения живут здесь, извне ничего не подгружается.
  * Живой просмотр: assets/styleguide.html. Нормы и обоснование: references/tokens.md.
  *
- * Источник значений — дизайн-код MPG_TooPack (docs/DESIGN.md, web/config-wizard.html,
+ * Значения взяты из дизайн-кода MPG_TooPack (docs/DESIGN.md, web/config-wizard.html,
  * gui/themes/toopack.json), те же роли.
  *
  * Правила:
- *   1. Новые цвета не заводятся — только роли из этого файла.
+ *   1. Используйте только цветовые роли из этого файла.
  *   2. Тема переключается атрибутом data-theme="light|dark" (чистый HTML) или
  *      data-mantine-color-scheme="light|dark" (Mantine ставит его сам).
- *   3. Каждая пара «текст/фон» проверена по WCAG 2.2 (см. комментарий с ratio).
+ *   3. Каждая пара цветов текста и фона проверена по WCAG 2.2 (см. комментарий с ratio).
  */
 
 /* ══ Светлая тема ══════════════════════════════════════════════════════ */
@@ -96,7 +96,7 @@
   --fw-medium: 500;
   --fw-semibold: 600;
 
-  /* Кегли (веб). Desktop-колонка — в docs/DESIGN.md */
+  /* Кегли (веб). Desktop-колонка в docs/DESIGN.md */
   --fs-page: 20px;
   --fs-title: 17px;
   --fs-h3: 15px;
@@ -226,3 +226,15 @@
              linear-gradient(#c22548,#c22548) center/100% 1px no-repeat;
 }
 [data-ym-admin] .panel__f { flex-wrap:wrap; gap:var(--sp-2) }
+
+.ym-dialog {
+  box-sizing:border-box; width:min(94vw,900px); padding:12px;
+  color:#212529; background:#f8f9fa; border:1px solid #ced4da; border-radius:4px;
+}
+.ym-dialog::backdrop {background:rgb(20 21 23 / 60%)}
+.ym-dialog .ym-canvas {max-height:70vh}
+.ym-open, .ym-dialog > button {
+  background:#007c90; color:#fff; border:1px solid transparent;
+  border-radius:4px; padding:8px 12px; margin-bottom:8px; cursor:pointer;
+}
+.ym-open:focus-visible, .ym-dialog > button:focus-visible {outline:2px solid #00a4bd; outline-offset:2px}

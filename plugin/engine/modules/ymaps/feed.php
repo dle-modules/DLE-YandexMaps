@@ -4,9 +4,10 @@ defined("DATALIFEENGINE") || exit;
 
 require_once __DIR__.'/settings.php';
 
-function queryText(array $f, int $cursor, string $date, string $lang, bool $multi): string {
+function queryText(array $f, int $cursor, string $date, string $lang, bool $multi, bool $fallback=false): string {
     $prefix = PREFIX;
-    $where = ["p.approve=1","p.date<='$date'","e.need_pass=0","e.allowed_country=''","e.not_allowed_country=''","p.xfields<>''"];
+    $where = ["p.approve=1","p.date<='$date'","e.need_pass=0","e.allowed_country=''","e.not_allowed_country=''"];
+    if (!$fallback) $where[] = "p.xfields<>''";
     if ($cursor) $where[] = "p.id<$cursor";
     foreach (['postId'=>'IN','notPostId'=>'NOT IN'] as $name=>$op) {
         if ($f[$name]) $where[] = "p.id $op (".implode(',',array_map('intval',$f[$name])).")";
@@ -27,6 +28,7 @@ function queryText(array $f, int $cursor, string $date, string $lang, bool $mult
 function feature(array $r, array $c, string $url): ?array {
     $values = \DLEXFields::Merge(stripslashes($r['xfields']));
     $pt = point($values[$c['field']] ?? null);
+    if (!$pt && !empty($c['fallbackCenter']) && trim((string)($values[$c['field']] ?? ''))==='') $pt=$c['center'];
     if (!$pt) return null;
     $id = (int)$r['id'];
     $style = $c['styles'][0];
@@ -56,7 +58,7 @@ function collect(array $c, array $f, array $field): array {
     $date = date('Y-m-d H:i:s',$_TIME);
     // Recheck access before using any cached payload. Cache only the conversion of this exact batch.
     for ($page=0; $page<40; $page++) {
-        $q = $db->query(queryText($f,$cursor,$date,$lang,!empty($config['allow_multi_category'])),false);
+        $q = $db->query(queryText($f,$cursor,$date,$lang,!empty($config['allow_multi_category']),!empty($c['fallbackCenter'])),false);
         if (!$q) throw new \RuntimeException('SQL');
         $rows = [];
         $count = 0;

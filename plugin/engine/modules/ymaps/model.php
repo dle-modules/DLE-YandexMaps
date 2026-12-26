@@ -55,6 +55,13 @@ function filters(array $preset, array $cats, int $post, int $cat): array {
     return $out + ['limit'=>$preset['limit'] ?? 10000,'startFrom'=>$preset['startFrom'] ?? 0];
 }
 
+function narrowCategory(array $filter,int $id,array $cats): array {
+    if (!isset($cats[$id]) || isset($filter['notCatId'][$id]) ||
+        ($filter['catId'] && !isset($filter['catId'][$id]))) throw new \InvalidArgumentException('Категория недоступна');
+    $filter['catId'] = [$id=>$id];
+    return $filter;
+}
+
 function allowed(array $row, array $group, int $gid, array $field, array $filter): bool {
     if ((news_permission($row['access'])[$gid] ?? 0) == 3) return false;
     $cats = explode(',', $row['category'] ?: '0');
