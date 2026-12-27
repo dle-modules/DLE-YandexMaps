@@ -54,16 +54,16 @@
     return props;
   }
 
-  function popup(root,content) {
+  function popup(root,content,labels={}) {
     const button=document.createElement('button');
     button.type='button';
     button.className='ym-open';
-    button.textContent='Открыть карту';
+    button.textContent=(labels['editor.open'] ?? 'Открыть карту');
     const dialog=document.createElement('dialog');
     dialog.className='ym-dialog';
     const close=document.createElement('button');
     close.type='button';
-    close.textContent='Закрыть карту';
+    close.textContent=(labels['editor.close'] ?? 'Закрыть карту');
     close.onclick=()=>dialog.close();
     content.before(button,dialog);
     dialog.append(close,content);
@@ -87,10 +87,14 @@
   }
   if (window.ymapsMounted) return;
   window.ymapsMounted = true;
+  const scriptBase = document.currentScript?.src;
+  const engine = c => c.provider && c.provider!=='yandex'
+    ? import(new URL('engines.js',new URL(c.assetBase || scriptBase,document.baseURI))).then(module=>module.load(c))
+    : load(c.key,c.locale,c.labels);
   let sdk;
-  function load(key) {
+  function load(key,locale='ru_RU',labels={}) {
     if (!sdk) sdk = new Promise((resolve,reject) => {
-      const fail = () => reject(Error('Карты недоступны. Проверьте ключ и соединение'));
+      const fail = () => reject(Error((labels['editor.unavailable'] ?? 'Карты недоступны. Проверьте ключ и соединение')));
       const timer = setTimeout(fail,15000);
       const ready = () => window.ymaps?.ready(() => { clearTimeout(timer); resolve(window.ymaps); },fail);
       if (window.ymaps?.ready) return ready();
@@ -100,7 +104,7 @@
       script.addEventListener('load',ready,{once:true});
       script.addEventListener('error',fail,{once:true});
       if (fresh) {
-        script.src = 'https://api-maps.yandex.ru/2.1/?lang=ru_RU'+(key ? '&apikey='+encodeURIComponent(key) : '');
+        script.src = 'https://api-maps.yandex.ru/2.1/?lang='+encodeURIComponent(locale)+(key ? '&apikey='+encodeURIComponent(key) : '');
         document.head.append(script);
       }
     });
@@ -123,16 +127,32 @@
     const state = {};
     mounted.set(root,state);
     state.start = () => start(state).catch(e => {
+      state.map?.destroy();
+      state.map=null;
       root.querySelector('.ym-canvas').hidden = true;
       status(root,e.message,true);
     });
     lazy.observe(root);
   }
-  function map(state,root,api,c,p) {
+  async function map(state,root,api,c,p) {
     state.map?.destroy();
+    state.map=null;
     const canvas = root.querySelector('.ym-canvas');
     canvas.hidden = false;
     canvas.style.height = c.height+'px';
+    canvas.replaceChildren();
+    if (api.create) {
+      const host=document.createElement('div');
+      host.style.height='100%';
+      canvas.append(host);
+      const instance=await api.create(host,c,p);
+      if (!host.isConnected || canvas.hidden) {
+        instance.destroy();
+        throw Error(c.labels?.['editor.closed'] ?? 'Карта закрыта');
+      }
+      state.map=instance;
+      return instance;
+    }
     state.map = new api.Map(canvas,{center:[p.lat,p.lon],zoom:p.zoom,controls:c.controls});
     state.map.behaviors.disable('scrollZoom');
     return state.map;
@@ -186,11 +206,16 @@
       if (!shown) more.click();
     }
     mount(root,async state => {
-      const api = await load(c.key);
+      const api = await engine(c);
       if (!root.isConnected) return;
       const first = features[0];
       const [lon,lat] = first.geometry.coordinates;
-      const m = map(state,root,api,c,c.detail ? {lat,lon,zoom:first.properties.zoom} : c.center);
+      const m = await map(state,root,api,c,c.detail ? {lat,lon,zoom:first.properties.zoom} : c.center);
+      if (m.show) {
+        const manager=m.show(features,f=>convert(f,c,props).properties);
+        root.dispatchEvent(new CustomEvent('ymaps:ready',{bubbles:true,detail:{map:m.native,manager}}));
+        return;
+      }
       const manager = new api.ObjectManager({clusterize:c.cluster,gridSize:64});
       m.geoObjects.add(manager);
       for (let i=0;i<features.length;i+=500) {
@@ -205,14 +230,19 @@
   }
 
   function edit(field,c) {
+    const labels=c.labels || {};
     const root = document.createElement('section');
+    if (c.rtl) root.dir='rtl';
     const native = !!field.closest('.article-control');
     const quick = field.closest('form[id^=ajaxnews]');
     if (quick) root.dataset.ymQuick = '';
     else root.className = native ? 'ymaps-editor' : 'ymaps';
-    root.innerHTML = '<div class="ym-row"><button type="button" class="ym-primary">Применить координаты</button><button type="button">Копировать</button><button type="button">Удалить точку</button></div><div role="status"></div><div class="ym-canvas"></div>';
+    root.innerHTML = '<div class="ym-row"><button type="button" class="ym-primary"></button><button type="button"></button><button type="button"></button></div><div role="status"></div><div class="ym-canvas"></div>';
     const actions = root.firstElementChild;
     const [apply,copy,remove] = actions.children;
+    apply.textContent=(labels['editor.apply'] ?? 'Применить координаты');
+    copy.textContent=(labels['editor.copy'] ?? 'Копировать');
+    remove.textContent=(labels['editor.delete'] ?? 'Удалить точку');
     if (quick) {
       actions.className = 'ui-dialog-buttonset';
       copy.remove();
@@ -226,7 +256,7 @@
     }
     (field.closest('.article-control') || field).after(root);
     const inputs = {};
-    for (const [k,name] of Object.entries({lat:'Широта',lon:'Долгота',zoom:'Масштаб'})) {
+    for (const [k,name] of Object.entries({lat:(labels['map.lat'] ?? 'Широта'),lon:(labels['map.lon'] ?? 'Долгота'),zoom:(labels['map.zoom'] ?? 'Масштаб')})) {
       const label = document.createElement('label');
       label.textContent = name;
       const input = inputs[k] = document.createElement('input');
@@ -260,7 +290,7 @@
     }
     function refreshStyle() {display(current,false)}
     categories?.addEventListener('change',refreshStyle);
-    if (c.editorPopup && c.enabled) popup(root,root.querySelector('.ym-canvas'));
+    if (c.editorPopup && c.enabled) popup(root,root.querySelector('.ym-canvas'),labels);
     function display(p, syncInputs=true) {
       current = p;
       if (syncInputs) for (const k in inputs) inputs[k].value = p?.[k] ?? (k==='zoom' ? c.center.zoom : '');
@@ -285,7 +315,7 @@
         field.dispatchEvent(new Event('input',{bubbles:true}));
         field.dispatchEvent(new Event('change',{bubbles:true}));
       } finally { syncingZoom=false; }
-      if (!zoomOnly) status(root,p ? 'Точка выбрана. Сохраните новость' : 'Точка удалена. Сохраните новость');
+      if (!zoomOnly) status(root,p ? (labels['editor.selected'] ?? 'Точка выбрана. Сохраните новость') : (labels['editor.deleted'] ?? 'Точка удалена. Сохраните новость'));
     }
     function place([lat,lon]) {
       const p = point({lat,lon,zoom:Math.round(m.getZoom())});
@@ -297,33 +327,33 @@
       display(point(field.value));
       if (quick) field.hidden = !field.value || !!current;
       if (native) field.closest('.article-control').hidden = !field.value || !!current;
-      if (!current && field.value) status(root,'Проверьте JSON координат. Поле сохранено без изменений',true);
+      if (!current && field.value) status(root,(labels['editor.json'] ?? 'Проверьте JSON координат. Поле сохранено без изменений'),true);
     }
     field.addEventListener('change',read);
     read();
     apply.onclick = () => {
       const p = point(Object.fromEntries(Object.entries(inputs).map(([k,v])=>[k,v.value])));
-      if (!p) return status(root,'Допустимы широта ±90, долгота ±180 и целый масштаб 0–19',true);
+      if (!p) return status(root,(labels['editor.range'] ?? 'Допустимы широта ±90, долгота ±180 и целый масштаб 0–19'),true);
       write(p);
       m?.setCenter([p.lat,p.lon],p.zoom);
     };
     if (!quick) copy.onclick = async () => {
-      if (!current) return status(root,'Сначала выберите точку',true);
+      if (!current) return status(root,(labels['editor.choose'] ?? 'Сначала выберите точку'),true);
       try {
         await navigator.clipboard.writeText(current.lat+', '+current.lon);
-        status(root,'Координаты скопированы');
-      } catch { status(root,'Буфер недоступен. Скопируйте значение поля вручную',true); }
+        status(root,(labels['editor.copied'] ?? 'Координаты скопированы'));
+      } catch { status(root,(labels['editor.clipboard'] ?? 'Буфер недоступен. Скопируйте значение поля вручную'),true); }
     };
     remove.onclick = () => write(null);
     if (!c.enabled) root.querySelector('.ym-canvas').hidden = true;
     mount(root,async state => {
       if (!c.enabled) {
-        if (native && (!field.value || current)) status(root,'Карта отключена. Введите координаты вручную.');
+        if (native && (!field.value || current)) status(root,(labels['editor.disabled'] ?? 'Карта отключена. Введите координаты вручную.'));
         return;
       }
-      api = await load(c.key);
-      if (!field.isConnected) return;
-      m = map(state,root,api,c,current || c.center);
+      api = await engine(c);
+      if (!field.isConnected || !root.isConnected) return;
+      m = await map(state,root,api,c,current || c.center);
       display(current,false);
       const search=m.controls?.get('searchControl');
       if (search) {
@@ -334,7 +364,7 @@
             const result=await search.getResult(event.get('index'));
             if (request===revision && field.isConnected && root.isConnected) place(result.geometry.getCoordinates());
           } catch {
-            if (request===revision) status(root,'Не удалось определить координаты адреса',true);
+            if (request===revision) status(root,(labels['editor.address'] ?? 'Не удалось определить координаты адреса'),true);
           }
         });
       }
@@ -345,6 +375,7 @@
           if (next) write(next,true);
         }
       });
+      root.dataset.ymEditorReady='1';
     });
     Object.assign(mounted.get(root),{field,cleanup:()=>{
       revision++;
@@ -354,6 +385,12 @@
   }
 
   function admin(root) {
+    const language=JSON.parse(root.dataset.ymLanguage);
+    const {labels}=language;
+    function iconLabel(id,item) {
+      const pair=language.iconLabels?.[id];
+      return pair && item.name===pair[0] ? pair[1] : item.name;
+    }
     const state = {};
     mounted.set(root,state);
     const tabs = root.closest('[data-ym-settings]').querySelectorAll('[data-ym-tab]');
@@ -362,7 +399,7 @@
     const views = {main:{},markers:{},icons:{},text:{}};
     const category = root.querySelector('[data-category]');
     const preset = root.querySelector('[data-preset]');
-    const styles = JSON.parse(field('styles').value);
+    let styles = JSON.parse(field('styles').value);
     const icons = JSON.parse(field('icons').value);
     const library = root.querySelector('[data-library]');
     const inherit = root.querySelector('[data-inherit]');
@@ -371,7 +408,7 @@
     field('path').addEventListener('input',validatePath);
     function validatePath() {
       const path=field('path');
-      path.setCustomValidity(iconPath.test(path.value)?'':'Проверьте путь к иконке');
+      path.setCustomValidity(iconPath.test(path.value)?'':labels['error.iconPath']);
     }
     const imageFields = ['iconName','path','width','sizeY','offsetX','offsetY'].map(field);
     const color=root.querySelector('[data-color]');
@@ -392,17 +429,36 @@
           for (const o of added) select.add(new Option(o.text,o.value));
           if (added.length===1) select.value=added[0].value;
           window.DLEselect?.(select,'instance')?.refresh();
-        } catch { status(section('main'),'Обновите страницу для выбора нового поля',true); }
+        } catch { status(section('main'),labels['admin.reload'],true); }
       },{once:true});
     };
+    // DLE drops the fragment when reopening a workspace tab. Remember only
+    // the section ID, scoped to this browser tab and the DLE workspace tab.
+    const workspace = document.querySelector('#wb-tabs [aria-selected="true"][href*="mod=ymaps"]');
+    const sectionKey = workspace?.id && 'ymaps:section:'+location.pathname+':'+workspace.id;
     let active;
     function show(tab,update=true) {
       if (![...tabs].some(link=>link.dataset.ymTab===tab)) tab='main';
       active = tab;
+      if (sectionKey) {
+        try { sessionStorage.setItem(sectionKey,tab); } catch { /* Storage disabled */ }
+      }
       for (const panel of root.querySelectorAll('[data-ym-section]')) panel.hidden = panel.dataset.ymSection !== tab;
       for (const link of tabs) {
-        if (link.dataset.ymTab === tab) link.setAttribute('aria-current','page');
-        else link.removeAttribute('aria-current');
+        if (link.dataset.ymTab !== tab) {
+          link.removeAttribute('aria-current');
+          continue;
+        }
+        link.setAttribute('aria-current','page');
+        // Scroll only the horizontal DLE navigation, leaving the form in place.
+        const nav = link.parentElement;
+        if (nav.scrollWidth > nav.clientWidth) {
+          const item = link.getBoundingClientRect();
+          const box = nav.getBoundingClientRect();
+          if (item.left < box.left || item.right > box.right) {
+            nav.scrollLeft += (item.left + item.right - box.left - box.right) / 2;
+          }
+        }
       }
       const hash = '#ymaps-'+tab;
       if (update && location.hash!==hash) history.replaceState(history.state,'',hash);
@@ -411,7 +467,13 @@
       if (tab==='icons' && library.value) preview(tab,!views.icons.map);
       else if (tab!=='main' && views[tab]?.map) preview(tab,false);
     }
-    const restore = () => show(location.hash.replace(/^#ymaps-/,''),false);
+    const restore = () => {
+      let tab = location.hash.replace(/^#ymaps-/,'');
+      if (!tab && sectionKey) {
+        try { tab = sessionStorage.getItem(sectionKey); } catch { /* Storage disabled */ }
+      }
+      show(tab,false);
+    };
     window.addEventListener('hashchange',restore);
     for (const link of tabs) link.onclick = e => {
       e.preventDefault();
@@ -480,7 +542,7 @@
     function syncLibrary(key) {
       field('icons').value = JSON.stringify(icons);
       for (const list of [library,root.querySelector('[data-custom-options]')]) {
-        list.replaceChildren(...Object.entries(icons).map(([id,item])=>new Option(item.name,id)));
+        list.replaceChildren(...Object.entries(icons).map(([id,item])=>new Option(iconLabel(id,item),id)));
       }
       library.value = library.dataset.current = key || '';
       for (const select of [library,preset]) window.DLEselect?.(select,'instance')?.refresh();
@@ -505,11 +567,11 @@
     }
     function changeIcon() {
       const key = library.value;
-      field('iconName').setCustomValidity(field('iconName').value.trim()?'':'Введите название иконки');
+      field('iconName').setCustomValidity(field('iconName').value.trim()?'':labels['admin.iconName']);
       icons[key] = {name:field('iconName').value,iconImageHref:field('path').value,
         iconImageSize:[+field('width').value,+field('sizeY').value],
         iconImageOffset:[+field('offsetX').value,+field('offsetY').value]};
-      if (library.selectedOptions[0]?.textContent!==icons[key].name) syncLibrary(key);
+      if (library.selectedOptions[0]?.textContent!==iconLabel(key,icons[key])) syncLibrary(key);
       else field('icons').value=JSON.stringify(icons);
       updatePreview('icons');
     }
@@ -546,23 +608,25 @@
       if (active==='icons') field('iconName').select();
     }
     root.querySelector('[data-duplicate]').onclick = () => {
-      if (validIcon()) addIcon({...icons[library.value],name:'Копия · '+field('iconName').value.slice(0,55)});
+      if (validIcon()) addIcon({...icons[library.value],name:labels['admin.copy']+' · '+field('iconName').value.slice(0,55)});
     };
     root.querySelector('[data-delete-icon]').onclick = () => {
-      if (Object.values(styles).some(s=>s.iconId===library.value)) {
-        uploadStatus.textContent='Сначала замените эту иконку в метках категорий.';
+      const uses=Object.entries(profiles).filter(([,p])=>Object.values(p.styles).some(s=>s.iconId===library.value));
+      if (uses.length) {
+        const profileNames=uses.map(([name])=>profile.querySelector('option[value="'+name+'"]').textContent);
+        uploadStatus.textContent=labels['admin.used']+' '+profileNames.join(', ');
         return;
       }
       delete icons[library.value];
       editIcon(Object.keys(icons)[0]);
-      uploadStatus.textContent='Иконка убрана из списка. Файл сохранён.';
+      uploadStatus.textContent=labels['admin.removed'];
     };
     const upload=root.querySelector('[data-upload]');
     upload.onchange=async () => {
       const file=upload.files[0];
       if (!file || !validIcon()) { upload.value=''; return; }
       if (file.size>1048576) {
-        uploadStatus.textContent='Выберите файл до 1 МБ.';
+        uploadStatus.textContent=labels['admin.size'];
         upload.value='';
         return;
       }
@@ -571,20 +635,69 @@
       data.append('ymIcon',file);
       const submit=root.querySelector('[type=submit]');
       upload.disabled=submit.disabled=true;
-      uploadStatus.textContent='Загрузка…';
+      uploadStatus.textContent=labels['admin.uploading'];
       try {
         const response=await fetch(root.action,{method:'POST',body:data});
         const result=await response.json();
         if (result.error) throw Error(result.error);
-        if (!result.path) throw Error('Нет пути к файлу');
-        addIcon({name:file.name.replace(/\.[^.]+$/,'').slice(0,64)||'Метка',iconImageHref:result.path,
+        if (!result.path) throw Error(labels['admin.path']);
+        addIcon({name:file.name.replace(/\.[^.]+$/,'').slice(0,64)||labels['marker.title'],iconImageHref:result.path,
           iconImageSize:[result.width,result.height],iconImageOffset:[-Math.round(result.width/2),-result.height]});
-        uploadStatus.textContent='Файл загружен. Сохраните настройки, чтобы оставить иконку в списке.';
-      } catch(e) { uploadStatus.textContent=e instanceof SyntaxError?'Не удалось загрузить файл. Проверьте размер и сессию.':e.message; }
+        uploadStatus.textContent=labels['admin.uploaded'];
+      } catch(e) { uploadStatus.textContent=e instanceof SyntaxError || e instanceof TypeError ? labels['admin.failed'] : e.message; }
       finally { upload.disabled=submit.disabled=false; upload.value=''; }
     };
     editIcon(Object.keys(icons)[0]);
 
+    // Keep unsaved profile values separate while sharing one set of DLE form widgets.
+    const profiles=JSON.parse(field('profiles').value);
+    for (const data of Object.values(profiles)) data.styles={...data.styles};
+    const profile=field('profile');
+    const controlInputs=[...root.querySelectorAll('[name="controls[]"],[name="scale"]')];
+    const nativeOptions=[...preset.children].filter(el=>!el.hasAttribute('data-custom-options'));
+    const yandexOnly=field('key').closest('.srow');
+    let activeProfile='yandex';
+    function snapshot() {
+      const center={};
+      for (const k of ['lat','lon','zoom']) center[k]=+field('center['+k+']').value;
+      return {styles,center,height:+field('height').value,cluster:field('cluster').checked,
+        radius:+field('radius').value,controls:controlInputs.filter(el=>el.checked).map(el=>el.value)};
+    }
+    function chooseProfile(name) {
+      closeMaps();
+      profiles[activeProfile]=snapshot();
+      activeProfile=name;
+      const data=profiles[name],ya=name==='yandex';
+      styles=data.styles;
+      for (const [k,v] of Object.entries(data.center)) field('center['+k+']').value=v;
+      field('height').value=data.height;
+      field('radius').value=data.radius;
+      field('radius').closest('.srow').hidden=ya;
+      yandexOnly.hidden=!ya;
+      for (const el of [field('cluster'),...controlInputs]) {
+        if (el!==field('cluster')) el.closest('.srow').hidden=ya ? el.value==='scale' : !['scale','zoomControl'].includes(el.value);
+        const checked=el===field('cluster') ? data.cluster : data.controls.includes(el.value);
+        if (el.checked!==checked) {
+          el.checked=checked;
+          el.dispatchEvent(new Event('change',{bubbles:true}));
+        }
+      }
+      const custom=preset.querySelector('[data-custom-options]');
+      preset.replaceChildren(custom,...(ya?nativeOptions:[new Option(labels['admin.default'],'native:'+name)]));
+      window.DLEselect?.(preset,'instance')?.refresh();
+      selectCategory();
+    }
+    chooseProfile(profile.value);
+    profile.onchange=()=>{
+      if (Array.from(section('main').querySelectorAll('input[type=number]')).some(el=>!el.reportValidity())) {profile.value=activeProfile;return}
+      chooseProfile(profile.value);
+      if (active==='icons' && library.value && field('editor').checked) preview('icons',true);
+    };
+    root.addEventListener('submit',()=>{
+      chooseProfile('yandex');
+      const {yandex,...additional}=profiles;
+      field('profiles').value=JSON.stringify(additional);
+    });
     const filters = JSON.parse(field('presets').value);
     const menu = root.querySelector('[data-filters]');
     const addFilter = menu.querySelector('[data-add-filter]');
@@ -604,7 +717,7 @@
       newName.value=name;
       newName.readOnly=name==='all';
       newName.setCustomValidity('');
-      root.querySelector('[data-filter-title]').textContent = 'Фильтр · '+name;
+      root.querySelector('[data-filter-title]').textContent = labels['admin.filter']+' · '+name;
       remove.hidden = name==='all';
       menu.replaceChildren(addFilter);
       for (const key of Object.keys(filters)) {
@@ -632,7 +745,7 @@
       newName.setCustomValidity('');
       if (!/^[a-z][a-z0-9_-]{0,31}$/.test(name) || name===current) return;
       if (Object.hasOwn(filters,name)) {
-        newName.setCustomValidity('Имя уже используется');
+        newName.setCustomValidity(labels['admin.duplicate']);
         return;
       }
       filters[name]=filters[current];
@@ -659,7 +772,7 @@
     for (const output of root.querySelectorAll('[data-example]')) {
       const key = output.dataset.example;
       const render = () => {
-        output.textContent = sample(key) || 'Без текста';
+        output.textContent = sample(key) || labels['admin.empty'];
         updatePreview('text');
       };
       field(key).oninput = render;
@@ -668,7 +781,7 @@
     field('editor').addEventListener('change',()=>{
       if (field('editor').checked) return;
       closeMaps();
-      for (const tab of Object.keys(views)) status(section(tab),'Карта выключена в основных настройках');
+      for (const tab of Object.keys(views)) status(section(tab),labels['admin.disabled']);
     });
     root.querySelector('[data-center-map]').onclick = () => preview('main',true);
     root.querySelector('[data-preview]').onclick = () => preview('markers',true);
@@ -689,23 +802,25 @@
       const data = new FormData(root);
       try {
         const p = point(Object.fromEntries(['lat','lon','zoom'].map(k=>[k,data.get('center['+k+']')])));
-        if (!p) throw Error('Проверьте координаты и масштаб');
-        if (!data.has('editor')) throw Error('Карта выключена в основных настройках');
-        if (reset) status(panel,'Загрузка карты…');
-        const api = await load(data.get('key'));
+        if (!p) throw Error(labels['admin.coordinates']);
+        if (!data.has('editor')) throw Error(labels['admin.disabled']);
+        if (reset) status(panel,labels['admin.loading']);
+        const base=new URL(root.dataset.newsBase,document.baseURI);
+        const api = await engine({...language,provider:activeProfile,key:data.get('key'),assetBase:new URL('public/ymaps/',base).href});
         if (!root.isConnected || token!==v.token) return;
         const style = styles[category.value] || styles[0];
         const icon = icons[tab==='icons'?library.value:style.iconId];
         let options;
         if (icon) {
-          if (!iconPath.test(icon.iconImageHref)) throw Error('Проверьте путь к иконке');
+          if (!iconPath.test(icon.iconImageHref)) throw Error(labels['error.iconPath']);
           options={iconLayout:'default#image',iconImageHref:icon.iconImageHref,
             iconImageOffset:icon.iconImageOffset,iconImageSize:icon.iconImageSize};
         } else if (style.preset) options = {...style};
-        else throw Error('Выберите иконку');
-        const controls=tab==='icons'?[]:data.getAll('controls[]');
+        else throw Error(labels['admin.choose']);
+        const controls=tab==='icons'?[]:snapshot().controls;
         const height=tab==='icons'?360:Math.min(600,Math.max(240,+data.get('height')));
-        const m = reset ? map(v,panel,api,{height,controls},p) : v.map;
+        const m = reset ? await map(v,panel,api,{height,controls,labels},p) : v.map;
+        if (token!==v.token) return;
         if (tab==='icons' && reset) m.behaviors.disable(['drag','dblClickZoom','multiTouch','rightMouseButtonMagnifier','leftMouseButtonMagnifier']);
         if (!reset && v.marker) m.geoObjects.remove(v.marker);
         const props = tab==='icons'?{}:{iconContent:escape(sample('label')),hintContent:escape(sample('hint')),
@@ -731,7 +846,7 @@
         }
         m.geoObjects.add(v.marker);
         if (reset && active===tab && tab!=='icons') panel.querySelector('.ym-canvas').scrollIntoView({block:'nearest'});
-        status(panel,tab==='main'?'Нажмите на карту или переместите метку. Затем сохраните настройки.':tab==='icons'?'Точка привязки находится на пересечении линий.':'Пример для новости №'+id+'. Наведите на метку или нажмите на неё.');
+        status(panel,tab==='main'?labels['admin.move']:tab==='icons'?labels['admin.anchor']:labels['text.number']+' '+id+'. '+labels['admin.hover']);
       } catch(e) {
         if (token!==v.token) return;
         if (v.marker && v.map) v.map.geoObjects.remove(v.marker);

@@ -53,7 +53,7 @@ function collect(array $c, array $f, array $field): array {
     $group = $user_group[$gid];
     $url = \DLEUrl::BuildUrl('index',['query'=>'newsid=ymapsID']);
     if (!preg_match('~^(?:https?://|/(?!/))~i',$url)) throw new \RuntimeException('URL');
-    $salt = hash('sha256',serialize(['4.0',$url,$gid,$group['allow_cats'],$group['not_allow_cats'],$field,$lang,$config['skin'],$c,$f]));
+    $salt = hash('sha256',serialize(['4.1',$url,$gid,$group['allow_cats'],$group['not_allow_cats'],$field,$lang,$config['skin'],$c,$f]));
     $cursor = $seen = 0;
     $date = date('Y-m-d H:i:s',$_TIME);
     // Recheck access before using any cached payload. Cache only the conversion of this exact batch.

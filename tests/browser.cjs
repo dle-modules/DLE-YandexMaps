@@ -92,6 +92,11 @@ window.ymaps={
      await page.getByText('Remote',{exact:true}).waitFor();
      assert.equal(await page.evaluate(()=>batches.filter(b=>b.features[0].id===1).length),1);
    } else if(mode==='admin'){
+     assert.equal(await page.locator('[name=provider]').inputValue(),'openlayers');
+     assert.equal(await page.locator('[name=editorProvider]').inputValue(),'auto');
+     assert.equal(await page.locator('[name=profile]').inputValue(),'openlayers');
+     assert.equal(await page.locator('[data-preset]').inputValue(),'native:openlayers');
+     await page.locator('[name=profile]').selectOption('yandex');
      assert.equal(await page.locator('[name=field] option').count(),2);
      assert.equal(await page.locator('[name=key]').getAttribute('type'),'text');
      assert.equal(await page.locator('[name="controls[]"]').count(),9);

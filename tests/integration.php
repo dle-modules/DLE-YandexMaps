@@ -45,9 +45,28 @@ try {
     }
     check(str_contains($meta['notice'],'fullstory.tpl'));
     check(is_file('public/ymaps/map.js'));
-    check($db->super_query("SELECT COUNT(*) n FROM ymtest_plugins_files")['n']==12);
+    check($db->super_query("SELECT COUNT(*) n FROM ymtest_plugins_files")['n']==13);
     check($db->super_query("SELECT active FROM ymtest_plugins")['active']==1);
     $form=['field'=>'geo','key'=>'','styles'=>'{"0":{"preset":"islands#blueIcon"}}','presets'=>'{"all":{"limit":5}}','complete'=>'1'];
+    require_once 'engine/modules/ymaps/view.php';
+    foreach (ymaps\LANGUAGES as $language) check(count(ymaps\dictionary($language))>200,$language);
+    foreach (ymaps\LANGUAGES as $language) {
+        $core=$z->getFromName("upload/language/$language/adminpanel.lng");
+        check(preg_match("~'language_code'\\s*=>\\s*['\"]([a-z]+)['\"]~",$core,$match),$language);
+        $code=$match[1];
+        $response=shell_exec("curl -sS -e http://127.0.0.1:8383/custom.php?mod=plugins -d 'action=docview&id=1&user_hash=test&testLanguage=$code' http://127.0.0.1:8383/");
+        $doc=json_decode($response,true)['content'] ?? '';
+        check(str_contains($doc,'fullstory.tpl') && !str_contains($doc,'[lang=') && substr_count($doc,'ymMode=')===3,$language.substr(strip_tags($response),0,300));
+        if ($language!=='Russian') check(str_contains(html_entity_decode($doc),ymaps\dictionary($language)['doc.article']),$language);
+    }
+    echo "25 DLE documents PASS\n";
+    $fresh=ymaps\settings(false);
+    check($fresh['provider']==='openlayers' && $fresh['editorProvider']==='auto');
+    check(ymaps\browser(ymaps\settings(),true)['provider']==='openlayers');
+    check(!is_file(ymaps\FILE_NAME));
+    $form+=['provider'=>'yandex','editorProvider'=>'auto','profiles'=>json_encode(ymaps\profiles())];
+    foreach (['engines.js','vendor/supercluster.js','vendor/openlayers.js','vendor/openlayers.css','vendor/openlayers.txt'] as $file)
+        check(is_file('public/ymaps/'.$file),$file);
     foreach (['guest'=>'test','invalid'=>'bad','admin'=>'test'] as $url=>$token) {
         $body=escapeshellarg(http_build_query($form+['user_hash'=>$token]));
         $response=shell_exec("curl -sS -d $body http://127.0.0.1:8383/$url");
@@ -55,6 +74,68 @@ try {
         check(is_file('engine/data/ymaps.json')===($url==='admin'),$url.substr(strip_tags($response),0,100));
     }
     check(!str_contains(file_get_contents('engine/data/ymaps.json'),'user_hash'));
+    $baseline=ymaps\settings(false);
+    foreach (ymaps\LANGUAGES as $language) {
+        $messages=ymaps\dictionary($language);
+        $payload=['testLanguage'=>$language,'user_hash'=>'test','provider'=>'openlayers']+$form;
+        foreach (['settings.saved'=>$payload,'error.center'=>['height'=>'0']+$payload] as $key=>$post) {
+            $body=escapeshellarg(http_build_query($post));
+            $html=shell_exec("curl -sS -d $body http://127.0.0.1:8383/admin");
+            check(str_contains($html,ymaps\h($messages[$key])),"$language $key");
+        }
+        $json=shell_exec("curl -sS -F testLanguage=$language -F user_hash=test -F ymIcon=@/repo/tests/fixture.php http://127.0.0.1:8383/admin");
+        check((json_decode($json,true)['error'] ?? null)===$messages['error.dimensions'],"$language upload");
+        $expected=array_replace($baseline,['provider'=>'openlayers']);
+        check(ymaps\settings(false)===$expected,"$language values");
+    }
+    echo "25 admin forms and validation errors PASS\n";
+    foreach (array_keys(ymaps\PROVIDERS) as $name) {
+        $saved=ymaps\settings(false);
+        $saved['provider']=$name;
+        $saved['editorProvider']='yandex';
+        ymaps\save($saved);
+        check(ymaps\settings()['provider']===$name && ymaps\settings()['editorOptions']['provider']==='yandex');
+    }
+    echo "New install and saved providers PASS\n";
+    $v41=json_decode(file_get_contents(ymaps\FILE_NAME),true);
+    $v41['profiles']['leaflet']=$v41['profiles']['openlayers'];
+    $v41['profiles']['leaflet']['height']=532;
+    $v41['profiles']['leaflet']['styles']=[['preset'=>'native:leaflet'],['iconId'=>'human']];
+    unset($v41['profiles']['openlayers']);
+    $v41['editorProvider']='leaflet';
+    $v41['provider']='leaflet';
+    file_put_contents(ymaps\FILE_NAME,json_encode($v41));
+    $updated=ymaps\settings(false);
+    check($updated['provider']==='openlayers' && $updated['editorProvider']==='openlayers' && $updated['profiles']['openlayers']['styles'][0]['preset']==='native:openlayers');
+    check(!isset($updated['profiles']['leaflet']) && $updated['profiles']['openlayers']['height']===532);
+    check($updated['profiles']['openlayers']['styles'][1]['iconId']==='human');
+    $v41['profiles']['openlayers']=ymaps\profiles()['openlayers'];
+    $v41['profiles']['openlayers']['height']=666;
+    file_put_contents(ymaps\FILE_NAME,json_encode($v41));
+    check(ymaps\settings(false)['profiles']['openlayers']['height']===666);
+    echo "4.1 profile migration PASS\n";
+    $legacy=json_decode(file_get_contents(ymaps\FILE_NAME),true);
+    unset($legacy['schema'],$legacy['profiles'],$legacy['provider'],$legacy['editorProvider']);
+    $legacy['key']='old-domain-key';
+    $legacy['center']=['lat'=>0,'lon'=>0,'zoom'=>0];
+    $legacy['controls']=[];
+    $legacy['cluster']=false;
+    $original=json_encode($legacy);
+    file_put_contents(ymaps\FILE_NAME,$original);
+    $before=ymaps\browser(ymaps\settings());
+    check($before['provider']==='yandex' && file_get_contents(ymaps\FILE_NAME)===$original);
+    $selection=ymaps\settings(false);
+    $selection['schema']=2;
+    $selection['provider']='openlayers';
+    $selection['editorProvider']='mmapps';
+    ymaps\save($selection);
+    check(file_get_contents(ymaps\FILE_NAME.'.v1.bak')===$original);
+    check(ymaps\browser(ymaps\settings())['style']['preset']==='native:openlayers');
+    check(ymaps\browser(ymaps\settings(),true)['style']['preset']==='native:mmapps');
+    $selection['provider']='yandex';
+    ymaps\save($selection);
+    check(ymaps\browser(ymaps\settings())===$before);
+    echo "Migration PASS\n";
     echo "Admin POST PASS\n";
     echo "DLE upload PASS\n";
 } finally {proc_terminate($proc);}
@@ -79,6 +160,7 @@ foreach ($xml->file as $file) {
         $src = $apply->invoke(null,$name,$src,['action'=>(string)$op['action'],'replacecount'=>0,'searchcount'=>1,'searchcode'=>(string)$op->searchcode,'replacecode'=>(string)$op->replacecode]);
     }
     if ($name==='engine/inc/plugins.php') check(substr_count($src,'?mod=ymaps')===1);
+    elseif ($name==='engine/inc/include/functions.inc.php') check(substr_count($src,"ymaps\\t('plugin.name')")===1);
     elseif ($name==='engine/skins/default.skin.php') check(substr_count($src,"\$icons['ymaps'] = \$icon;")===1);
     elseif ($name==='engine/modules/show.full.php') check(substr_count($src,'ymaps\cards')===1);
     else check(substr_count($src,'ymaps\checkSubmission')===1);

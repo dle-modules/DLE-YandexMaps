@@ -15,8 +15,12 @@ $member_id=['user_group'=>1,'name'=>'fixture'];
 $_TIME=time();
 $_IP='127.0.0.1';
 $dle_login_hash='test';
+if (isset($_POST['testLanguage']) && preg_match('/^[a-z]{2}$/D',$_POST['testLanguage'])) {
+    $lang=['language_code'=>$_POST['testLanguage']];
+}
 if ($_SERVER['REQUEST_URI']!=='/') {
     if ($_SERVER['REQUEST_URI']==='/guest') $member_id['user_group']=5;
+    $selected_language=$_POST['testLanguage'] ?? 'Russian';
     $is_loged_in=true;
     $cat_info=[];
     DLEXFields::$fields=['fields'=>['geo'=>['description'=>'Map','type'=>'text']]];

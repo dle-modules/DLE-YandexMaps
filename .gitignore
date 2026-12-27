@@ -246,3 +246,5 @@
 !/engine/inc/ymaps.php
 !/engine/modules/ymaps/
 !/templates/{THEME}/
+
+/plugin/public/ymaps/vendor/

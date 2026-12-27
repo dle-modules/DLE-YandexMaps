@@ -14,13 +14,34 @@ $member_id=['user_group'=>1];
 $is_loged_in=true;
 $dle_login_hash='test';
 $_SERVER['REQUEST_METHOD']='GET';
+$selected_language=$argv[3] ?? 'Russian';
 $config=['version_id'=>'22.0','admin_path'=>'test.php','http_home_url'=>'https://example.test/'];
 $cat_info=[1=>['name'=>'Город']];
-if ($argv[1]==='admin') {
+if ($argv[1]==='localized') {
+    ymaps\editor(['field'=>'geo','editor'=>false]+ymaps\DEFAULTS,true);
+    echo '<input type="text" name="xfield[geo]">';
+}
+if (in_array($argv[1],['admin','localized'],true)) {
     require ENGINE_DIR.'/inc/ymaps.php';
     exit;
 }
 $c=['key'=>$argv[2]??'','field'=>'geo','editor'=>true]+ymaps\DEFAULTS;
+if (in_array($argv[1],['mmapps','openlayers'],true)) {
+    $config['http_home_url']='http://localhost:39124/';
+    $c['profiles']=ymaps\profiles();
+    $c['profiles'][$argv[1]]['styles'][1]=['iconId'=>'human'];
+    $c=ymaps\effective($c,$argv[1]);
+    $c['cluster']=($argv[2]??'')!=='plain';
+    $items=[];
+    foreach ([37.62,37.62,37.6203,37.6207] as $i=>$lon) {
+        $items[]=['id'=>$i+1,'type'=>'Feature','geometry'=>['type'=>'Point','coordinates'=>[$lon,55.75]],
+            'properties'=>['url'=>'/news/'.($i+1),'title'=>'Точка '.($i+1),'style'=>$c['styles'][$i%2],'zoom'=>12]];
+    }
+    ymaps\render(['detail'=>true]+$c,['type'=>'FeatureCollection','features'=>$items],false);
+    ymaps\editor($c);
+    echo '<input type="text" name="xfield[geo]">';
+    exit;
+}
 if ($argv[1]==='card') {
     $c['editorPopup']=true;
     $c['controls'][]='searchControl';
