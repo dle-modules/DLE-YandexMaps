@@ -21,6 +21,22 @@ if ($argv[1]==='admin') {
     exit;
 }
 $c=['key'=>$argv[2]??'','field'=>'geo','editor'=>true]+ymaps\DEFAULTS;
+if (in_array($argv[1],['mmapps','openlayers'],true)) {
+    $config['http_home_url']='http://localhost:39124/';
+    $c['profiles']=ymaps\profiles();
+    $c['profiles'][$argv[1]]['styles'][1]=['iconId'=>'human'];
+    $c=ymaps\effective($c,$argv[1]);
+    $c['cluster']=($argv[2]??'')!=='plain';
+    $items=[];
+    foreach ([37.62,37.62,37.6203,37.6207] as $i=>$lon) {
+        $items[]=['id'=>$i+1,'type'=>'Feature','geometry'=>['type'=>'Point','coordinates'=>[$lon,55.75]],
+            'properties'=>['url'=>'/news/'.($i+1),'title'=>'Точка '.($i+1),'style'=>$c['styles'][$i%2],'zoom'=>12]];
+    }
+    ymaps\render(['detail'=>true]+$c,['type'=>'FeatureCollection','features'=>$items],false);
+    ymaps\editor($c);
+    echo '<input type="text" name="xfield[geo]">';
+    exit;
+}
 if ($argv[1]==='card') {
     $c['editorPopup']=true;
     $c['controls'][]='searchControl';

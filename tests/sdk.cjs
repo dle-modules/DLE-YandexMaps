@@ -22,6 +22,7 @@ function fixture(mode) {
       await page.addStyleTag({path:'plugin/public/ymaps/map.css'});
       await page.addScriptTag({path:'plugin/public/ymaps/map.js'});
       if(mode==='admin'){
+        await page.locator('[name=profile]').selectOption('yandex');
         await page.locator('[name=editor]').check();
         await page.locator('[data-ym-tab=controls]').click();
         await page.locator('[value=routeEditor]').check();

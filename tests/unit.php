@@ -59,4 +59,26 @@ foreach (ymaps\MARKER_COLORS as $name=>$_) foreach (ymaps\MARKER_FAMILIES as $su
     check(validate(['styles'=>json_encode([['preset'=>$preset]])]+$p,['geo'=>$field],[])['styles'][0]['preset']===$preset);
 }
 rejects(fn()=>validate(['styles'=>'{"0":{"preset":"islands#blueIcon","iconColor":"#abcdef"}}']+$p,['geo'=>$field],[]));
+$config=['http_home_url'=>'https://example.test/'];
+$profiles=ymaps\profiles();
+$profiles['mmapps']['styles'][1]=['iconId'=>'human'];
+$post=['provider'=>'openlayers','editorProvider'=>'mmapps','profiles'=>json_encode($profiles),'key'=>'only-yandex']+$custom;
+$cfg=validate($post,['geo'=>$field],$cats);
+foreach (ymaps\PROVIDERS as $site=>$_) foreach (ymaps\PROVIDERS as $editor=>$_label) {
+    $out=ymaps\effective($cfg,$site);
+    $out['editorOptions']=ymaps\effective($cfg,$editor);
+    foreach ([false,true] as $editing) {
+        $view=ymaps\browser($out,$editing);
+        $name=$editing?$editor:$site;
+        check($view['provider']===$name);
+        check(isset($view['key'])===(!$editing && $name==='yandex'));
+        if ($name!=='yandex') check($view['style']===['preset'=>'native:'.$name]);
+        if ($editing && $name==='mmapps') check($view['styles'][1]['iconImageHref']==='/public/ymaps/pin-human.png');
+    }
+}
+foreach (['islands#redIcon','native:mmapps'] as $invalid) {
+    $profiles['openlayers']['styles'][0]=['preset'=>$invalid];
+    rejects(fn()=>validate(['profiles'=>json_encode($profiles)]+$post,['geo'=>$field],$cats));
+}
+rejects(fn()=>validate(['provider'=>'other']+$post,['geo'=>$field],$cats));
 echo "PHP PASS\n";
