@@ -87,6 +87,10 @@
   }
   if (window.ymapsMounted) return;
   window.ymapsMounted = true;
+  const scriptBase = document.currentScript?.src;
+  const engine = c => c.provider && c.provider!=='yandex'
+    ? import(new URL('engines.js',new URL(c.assetBase || scriptBase,document.baseURI))).then(module=>module.load(c))
+    : load(c.key);
   let sdk;
   function load(key) {
     if (!sdk) sdk = new Promise((resolve,reject) => {
@@ -123,16 +127,32 @@
     const state = {};
     mounted.set(root,state);
     state.start = () => start(state).catch(e => {
+      state.map?.destroy();
+      state.map=null;
       root.querySelector('.ym-canvas').hidden = true;
       status(root,e.message,true);
     });
     lazy.observe(root);
   }
-  function map(state,root,api,c,p) {
+  async function map(state,root,api,c,p) {
     state.map?.destroy();
+    state.map=null;
     const canvas = root.querySelector('.ym-canvas');
     canvas.hidden = false;
     canvas.style.height = c.height+'px';
+    canvas.replaceChildren();
+    if (api.create) {
+      const host=document.createElement('div');
+      host.style.height='100%';
+      canvas.append(host);
+      const instance=await api.create(host,c,p);
+      if (!host.isConnected || canvas.hidden) {
+        instance.destroy();
+        throw Error('Карта закрыта');
+      }
+      state.map=instance;
+      return instance;
+    }
     state.map = new api.Map(canvas,{center:[p.lat,p.lon],zoom:p.zoom,controls:c.controls});
     state.map.behaviors.disable('scrollZoom');
     return state.map;
@@ -186,11 +206,16 @@
       if (!shown) more.click();
     }
     mount(root,async state => {
-      const api = await load(c.key);
+      const api = await engine(c);
       if (!root.isConnected) return;
       const first = features[0];
       const [lon,lat] = first.geometry.coordinates;
-      const m = map(state,root,api,c,c.detail ? {lat,lon,zoom:first.properties.zoom} : c.center);
+      const m = await map(state,root,api,c,c.detail ? {lat,lon,zoom:first.properties.zoom} : c.center);
+      if (m.show) {
+        const manager=m.show(features,f=>convert(f,c,props).properties);
+        root.dispatchEvent(new CustomEvent('ymaps:ready',{bubbles:true,detail:{map:m.native,manager}}));
+        return;
+      }
       const manager = new api.ObjectManager({clusterize:c.cluster,gridSize:64});
       m.geoObjects.add(manager);
       for (let i=0;i<features.length;i+=500) {
@@ -321,9 +346,9 @@
         if (native && (!field.value || current)) status(root,'Карта отключена. Введите координаты вручную.');
         return;
       }
-      api = await load(c.key);
-      if (!field.isConnected) return;
-      m = map(state,root,api,c,current || c.center);
+      api = await engine(c);
+      if (!field.isConnected || !root.isConnected) return;
+      m = await map(state,root,api,c,current || c.center);
       display(current,false);
       const search=m.controls?.get('searchControl');
       if (search) {
@@ -345,6 +370,7 @@
           if (next) write(next,true);
         }
       });
+      root.dataset.ymEditorReady='1';
     });
     Object.assign(mounted.get(root),{field,cleanup:()=>{
       revision++;
@@ -362,7 +388,7 @@
     const views = {main:{},markers:{},icons:{},text:{}};
     const category = root.querySelector('[data-category]');
     const preset = root.querySelector('[data-preset]');
-    const styles = JSON.parse(field('styles').value);
+    let styles = JSON.parse(field('styles').value);
     const icons = JSON.parse(field('icons').value);
     const library = root.querySelector('[data-library]');
     const inherit = root.querySelector('[data-inherit]');
@@ -549,8 +575,10 @@
       if (validIcon()) addIcon({...icons[library.value],name:'Копия · '+field('iconName').value.slice(0,55)});
     };
     root.querySelector('[data-delete-icon]').onclick = () => {
-      if (Object.values(styles).some(s=>s.iconId===library.value)) {
-        uploadStatus.textContent='Сначала замените эту иконку в метках категорий.';
+      const uses=Object.entries(profiles).filter(([,p])=>Object.values(p.styles).some(s=>s.iconId===library.value));
+      if (uses.length) {
+        const labels=uses.map(([name])=>profile.querySelector('option[value="'+name+'"]').textContent);
+        uploadStatus.textContent='Сначала замените эту иконку в метках категорий. Профили - '+labels.join(', ');
         return;
       }
       delete icons[library.value];
@@ -585,6 +613,55 @@
     };
     editIcon(Object.keys(icons)[0]);
 
+    // Keep unsaved profile values separate while sharing one set of DLE form widgets.
+    const profiles=JSON.parse(field('profiles').value);
+    for (const data of Object.values(profiles)) data.styles={...data.styles};
+    const profile=field('profile');
+    const controlInputs=[...root.querySelectorAll('[name="controls[]"],[name="scale"]')];
+    const nativeOptions=[...preset.children].filter(el=>!el.hasAttribute('data-custom-options'));
+    const yandexOnly=field('key').closest('.srow');
+    let activeProfile='yandex';
+    function snapshot() {
+      const center={};
+      for (const k of ['lat','lon','zoom']) center[k]=+field('center['+k+']').value;
+      return {styles,center,height:+field('height').value,cluster:field('cluster').checked,
+        radius:+field('radius').value,controls:controlInputs.filter(el=>el.checked).map(el=>el.value)};
+    }
+    function chooseProfile(name) {
+      closeMaps();
+      profiles[activeProfile]=snapshot();
+      activeProfile=name;
+      const data=profiles[name],ya=name==='yandex';
+      styles=data.styles;
+      for (const [k,v] of Object.entries(data.center)) field('center['+k+']').value=v;
+      field('height').value=data.height;
+      field('radius').value=data.radius;
+      field('radius').closest('.srow').hidden=ya;
+      yandexOnly.hidden=!ya;
+      for (const el of [field('cluster'),...controlInputs]) {
+        if (el!==field('cluster')) el.closest('.srow').hidden=ya ? el.value==='scale' : !['scale','zoomControl'].includes(el.value);
+        const checked=el===field('cluster') ? data.cluster : data.controls.includes(el.value);
+        if (el.checked!==checked) {
+          el.checked=checked;
+          el.dispatchEvent(new Event('change',{bubbles:true}));
+        }
+      }
+      const custom=preset.querySelector('[data-custom-options]');
+      preset.replaceChildren(custom,...(ya?nativeOptions:[new Option('Стандартная метка','native:'+name)]));
+      window.DLEselect?.(preset,'instance')?.refresh();
+      selectCategory();
+    }
+    chooseProfile(profile.value);
+    profile.onchange=()=>{
+      if (Array.from(section('main').querySelectorAll('input[type=number]')).some(el=>!el.reportValidity())) {profile.value=activeProfile;return}
+      chooseProfile(profile.value);
+      if (active==='icons' && library.value && field('editor').checked) preview('icons',true);
+    };
+    root.addEventListener('submit',()=>{
+      chooseProfile('yandex');
+      const {yandex,...additional}=profiles;
+      field('profiles').value=JSON.stringify(additional);
+    });
     const filters = JSON.parse(field('presets').value);
     const menu = root.querySelector('[data-filters]');
     const addFilter = menu.querySelector('[data-add-filter]');
@@ -692,7 +769,8 @@
         if (!p) throw Error('Проверьте координаты и масштаб');
         if (!data.has('editor')) throw Error('Карта выключена в основных настройках');
         if (reset) status(panel,'Загрузка карты…');
-        const api = await load(data.get('key'));
+        const base=new URL(root.dataset.newsBase,document.baseURI);
+        const api = await engine({provider:activeProfile,key:data.get('key'),assetBase:new URL('public/ymaps/',base).href});
         if (!root.isConnected || token!==v.token) return;
         const style = styles[category.value] || styles[0];
         const icon = icons[tab==='icons'?library.value:style.iconId];
@@ -703,9 +781,10 @@
             iconImageOffset:icon.iconImageOffset,iconImageSize:icon.iconImageSize};
         } else if (style.preset) options = {...style};
         else throw Error('Выберите иконку');
-        const controls=tab==='icons'?[]:data.getAll('controls[]');
+        const controls=tab==='icons'?[]:snapshot().controls;
         const height=tab==='icons'?360:Math.min(600,Math.max(240,+data.get('height')));
-        const m = reset ? map(v,panel,api,{height,controls},p) : v.map;
+        const m = reset ? await map(v,panel,api,{height,controls},p) : v.map;
+        if (token!==v.token) return;
         if (tab==='icons' && reset) m.behaviors.disable(['drag','dblClickZoom','multiTouch','rightMouseButtonMagnifier','leftMouseButtonMagnifier']);
         if (!reset && v.marker) m.geoObjects.remove(v.marker);
         const props = tab==='icons'?{}:{iconContent:escape(sample('label')),hintContent:escape(sample('hint')),

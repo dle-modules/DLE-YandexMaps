@@ -37,17 +37,58 @@ const CONTROLS = [
     'routeButtonControl'=>['Построение маршрута','Открывает панель выбора начальной и конечной точек пути. Проверьте доступность маршрутизации по своему тарифу.']
 ];
 
-function settings(bool $resolve=true): array {
-    $c = is_file(FILE_NAME) ? json_decode(file_get_contents(FILE_NAME),true,12,JSON_THROW_ON_ERROR) + DEFAULTS : DEFAULTS;
-    if ($resolve) {
-        foreach ($c['styles'] as $id=>$style) {
-            if (!isset($style['iconId'])) continue;
-            $icon = $c['icons'][$style['iconId']];
-            unset($icon['name']);
-            $c['styles'][$id] = ['iconLayout'=>'default#image'] + $icon;
-        }
+const PROVIDERS = ['yandex'=>'Яндекс Карты','mmapps'=>'Ммаппс','openlayers'=>'OpenLayers + OpenStreetMap'];
+
+function profiles(): array {
+    $out=[];
+    foreach (array_diff(array_keys(PROVIDERS),['yandex']) as $name) {
+        $out[$name]=['center'=>DEFAULTS['center'],'height'=>420,'controls'=>['zoomControl'],
+            'cluster'=>true,'radius'=>60,'styles'=>[['preset'=>'native:'.$name]]];
+    }
+    return $out;
+}
+
+// Keep the original root fields as the Yandex profile for 4.0 compatibility.
+function effective(array $c, string $provider): array {
+    if ($provider!=='yandex') {
+        $c=$c['profiles'][$provider]+$c;
+        unset($c['key']);
+    }
+    $c['provider']=$provider;
+    foreach ($c['styles'] as $id=>$style) {
+        if (!isset($style['iconId'])) continue;
+        $icon=$c['icons'][$style['iconId']];
+        unset($icon['name']);
+        $c['styles'][$id]=['iconLayout'=>'default#image']+$icon;
     }
     return $c;
+}
+
+function settings(bool $resolve=true): array {
+    // Existing 4.0 configurations implicitly use Yandex.
+    $c = is_file(FILE_NAME) ? json_decode(file_get_contents(FILE_NAME),true,12,JSON_THROW_ON_ERROR) : ['provider'=>'openlayers'];
+    $c+=DEFAULTS;
+    if (isset($c['schema']) && $c['schema']!==2) throw new \RuntimeException('Неизвестная версия настроек');
+    $c+=['provider'=>'yandex','editorProvider'=>'auto','profiles'=>profiles()];
+    $defaults=profiles();
+    $c['profiles']+=$defaults;
+    // Keep an existing OpenLayers configuration when both profiles were configured.
+    $old=$c['profiles']['leaflet'] ?? null;
+    if ($old && $c['profiles']['openlayers']==$defaults['openlayers']
+        && !in_array('openlayers',[$c['provider'],$c['editorProvider']],true)) {
+        foreach ($old['styles'] as $id=>$style) {
+            if (isset($style['preset'])) $old['styles'][$id]=['preset'=>'native:openlayers'];
+        }
+        $c['profiles']['openlayers']=$old;
+    }
+    unset($c['profiles']['leaflet']);
+    foreach (['provider','editorProvider'] as $key) {
+        if ($c[$key]==='leaflet') $c[$key]='openlayers';
+    }
+    if (!$resolve) return $c;
+    $site=effective($c,$c['provider']);
+    if ($c['editorProvider']!=='auto') $site['editorOptions']=effective($c,$c['editorProvider']);
+    return $site;
 }
 
 function themeIcons(): array {
@@ -165,6 +206,30 @@ function validate(array $p, array $fields, array $cats): array {
         }
         filters($preset,$cats,1,1);
     }
+    $c['schema']=2;
+    $c['provider']=$p['provider'] ?? 'yandex';
+    $c['editorProvider']=$p['editorProvider'] ?? 'auto';
+    $check(isset(PROVIDERS[$c['provider']]) && ($c['editorProvider']==='auto' || isset(PROVIDERS[$c['editorProvider']])), 'Неизвестная карта');
+    $c['profiles']=profiles();
+    if (isset($p['profiles'])) {
+        $check(is_string($p['profiles']) && strlen($p['profiles'])<=120000,'Проверьте размер профилей');
+        $profiles=json_decode($p['profiles'],true,8,JSON_THROW_ON_ERROR);
+        foreach ($c['profiles'] as $name=>$defaults) {
+            $v=$profiles[$name] ?? null;
+            $check(is_array($v) && !array_diff_key($defaults,$v),'Неполный профиль карты');
+            $center=point($v['center']);
+            $check($center && is_int($v['height']) && $v['height']>=240 && $v['height']<=1200 &&
+                is_bool($v['cluster']) && is_int($v['radius']) && $v['radius']>=10 && $v['radius']<=160,'Проверьте размеры и центр карты');
+            $check(is_array($v['controls']) && !array_diff($v['controls'],['zoomControl','scale']) &&
+                is_array($v['styles']) && isset($v['styles'][0]),'Проверьте настройки карты');
+            foreach ($v['styles'] as $id=>$style) {
+                $check(is_int($id) && (!$id || isset($cats[$id])) && is_array($style) && count($style)===1 &&
+                    ($style===$defaults['styles'][0] || (is_string($style['iconId'] ?? null) && isset($c['icons'][$style['iconId']]))),
+                    'Проверьте метки для '.PROVIDERS[$name]);
+            }
+            $c['profiles'][$name]=['center'=>$center]+array_intersect_key($v,$defaults);
+        }
+    }
     return $c;
 }
 
@@ -187,6 +252,12 @@ function checkSubmission(): void {
 }
 
 function save(array $config): void {
+    if (is_file(FILE_NAME)) {
+        $old=json_decode(file_get_contents(FILE_NAME),true,12,JSON_THROW_ON_ERROR);
+        if (isset($old['schema']) && $old['schema']!==2) throw new \RuntimeException('Неизвестная версия настроек');
+        if (!isset($old['schema']) && !file_exists(FILE_NAME.'.v1.bak') && !copy(FILE_NAME,FILE_NAME.'.v1.bak'))
+            throw new \RuntimeException('Не удалось сохранить резервную копию настроек');
+    }
     $tmp = FILE_NAME.'.'.bin2hex(random_bytes(8));
     $data = json($config);
     if (@file_put_contents($tmp,$data,LOCK_EX)!==strlen($data) || !@rename($tmp,FILE_NAME)) {

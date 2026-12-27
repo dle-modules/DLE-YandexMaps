@@ -13,7 +13,7 @@ try {
 } catch (Throwable $e) {
     $ym = ymaps\DEFAULTS;
     $ymError = true;
-    $ymMessage = 'Не удалось прочитать engine/data/ymaps.json. Восстановите файл или сохраните настройки заново.';
+    $ymMessage = 'Не удалось прочитать engine/data/ymaps.json. Восстановите файл из копии или проверьте его версию.';
 }
 if ($_SERVER['REQUEST_METHOD']==='POST') {
     if (!is_string($_POST['user_hash'] ?? null) || empty($dle_login_hash) || !hash_equals($dle_login_hash,$_POST['user_hash'])) {
@@ -30,7 +30,7 @@ if ($_SERVER['REQUEST_METHOD']==='POST') {
         exit;
     }
     try {
-        if (strlen(serialize($_POST))>130000 || !isset($_POST['complete'])) throw new InvalidArgumentException('Форма неполная или слишком большая');
+        if (strlen(serialize($_POST))>260000 || !isset($_POST['complete'],$_POST['profiles'],$_POST['provider'],$_POST['editorProvider'])) throw new InvalidArgumentException('Форма неполная или слишком большая');
         $ym = ymaps\validate($_POST,$ymFields,$cat_info);
         ymaps\save($ym);
         $ymMessage = 'Настройки сохранены';
@@ -40,6 +40,9 @@ if ($_SERVER['REQUEST_METHOD']==='POST') {
         $ymMessage = $e instanceof InvalidArgumentException || $e instanceof RuntimeException ? $e->getMessage() : 'Проверьте значения полей и попробуйте снова';
     }
 }
+$ym+=['profiles'=>ymaps\profiles(),'provider'=>'yandex','editorProvider'=>'auto'];
+$ymProfile=$_POST['profile'] ?? $ym['provider'];
+if (!is_string($ymProfile) || !isset(ymaps\PROVIDERS[$ymProfile])) $ymProfile=$ym['provider'];
 $ymThemeIcons = ymaps\themeIcons();
 $js_array[]='public/ymaps/map.js';
 $css_array[]='public/ymaps/map.css';
@@ -77,6 +80,7 @@ $ymSwitch = static function($id,$checked,$name=null) {
 <form class="setbody article-form" method="post" action="<?=$ymAction?>?mod=ymaps" data-ym-admin data-news-base="<?=h($config['http_home_url'])?>">
 <input type="hidden" name="user_hash" value="<?=h($dle_login_hash)?>">
 <input type="hidden" name="icons" value="<?=h(json_encode((object)$ym['icons']))?>">
+<input type="hidden" name="profiles" value="<?=h(json_encode($ym['profiles']))?>">
 <input type="hidden" name="styles" value="<?=h(json_encode((object)$ym['styles']))?>">
 <input type="hidden" name="presets" value="<?=h(json_encode((object)$ym['presets']))?>">
 <?php if ($ymMessage): ?><div class="panel"><div class="panel__h" role="status"><?=h($ymMessage)?></div></div><?php endif ?>
@@ -85,6 +89,16 @@ $ymSwitch = static function($id,$checked,$name=null) {
 <div class="panel__h"><h2><?=$title?></h2></div>
 <div class="srows">
 <?php if ($id==='main'):
+foreach (['provider'=>'Карта сайта','editorProvider'=>'Карта редактора','profile'=>'Настраиваемый профиль'] as $name=>$caption) {
+    $choices=($name==='editorProvider'?['auto'=>'Как на сайте']:[])+ymaps\PROVIDERS;
+    $options='';
+    foreach ($choices as $key=>$label) {
+        $selected=($ym[$name] ?? $ymProfile)===$key?' selected':'';
+        $options.='<option value="'.$key.'"'.$selected.'>'.h($label).'</option>';
+    }
+    $ymRow($name,$caption,'<select class="uniform" id="ymaps-'.$name.'" name="'.$name.'">'.$options.'</select>',
+        $name==='profile'?'Выберите карту, настройки которой хотите изменить. Файлы своих иконок общие для всех карт.':'');
+}
 $ymRow('key','Ключ JavaScript API',$ymInput('key',$ym['key'],'type="text" autocomplete="off" maxlength="512"'),'Ограничьте ключ доменами сайта.');
 $options = '<option value="">Выберите поле</option>';
 foreach ($ymFields as $name=>$field) {
@@ -98,6 +112,7 @@ foreach (['lat'=>['Широта',-90,90],'lon'=>['Долгота',-180,180],'zoo
     $ymRow("center[$key]",$label,$ymInput("center[$key]",$ym['center'][$key],'type="number" step="'.($key==='zoom'?'1':'any').'" min="'.$min.'" max="'.$max.'" required'),"От $min до $max");
 }
 $ymRow('height','Высота карты, пиксели',$ymInput('height',$ym['height'],'type="number" min="240" max="1200" required'),'От 240 до 1200');
+$ymRow('radius','Радиус группы, пиксели',$ymInput('radius',60,'type="number" min="10" max="160" required'));
 $ymRow('cluster','Группировать близкие метки',$ymSwitch('cluster',$ym['cluster']));
 $ymRow('editorPopup','Открывать карту редактора в окне',$ymSwitch('editorPopup',$ym['editorPopup']));
 $ymRow('editor','Загружать карту в админке',$ymSwitch('editor',$ym['editor']),'Включает карту в редакторе и предпросмотре.');
@@ -105,11 +120,11 @@ $ymRow('editor','Загружать карту в админке',$ymSwitch('edi
 <div class="panel__f"><button type="button" class="btn" data-center-map>Выбрать центр на карте</button></div>
 <div class="ym-canvas" hidden></div><div class="panel__f" data-preview-status role="status"></div>
 <?php elseif ($id==='controls'):
-foreach (ymaps\CONTROLS as $key=>[$label,$help]) {
-    $ymRow($key,$label,$ymSwitch($key,in_array($key,$ym['controls'],true),'controls[]'),$help);
+foreach (ymaps\CONTROLS+['scale'=>['Масштабная линейка','Показывает расстояние на карте.']] as $key=>[$label,$help]) {
+    $ymRow($key,$label,$ymSwitch($key,in_array($key,$ym['controls'],true),$key==='scale'?'scale':'controls[]'),$help);
 }
 elseif ($id==='markers'): ?>
-<div class="panel__f">Различайте новости на карте по цвету и форме метки. Например, выберите синий круг для музеев и оранжевую точку для кафе. Базовый стиль действует для всех категорий без своей метки. Откройте предпросмотр и меняйте стиль. Чтобы применить его на сайте, сохраните настройки.</div>
+<div class="panel__f">Выберите стандартную метку текущего профиля или свою иконку. Базовый стиль действует для всех категорий без своей метки. Откройте предпросмотр и меняйте стиль. Чтобы применить его на сайте, сохраните настройки.</div>
 <?php
 $options='<option value="0">Базовый стиль</option>';
 foreach ($cat_info as $key=>$item) $options.='<option value="'.(int)$key.'">'.h($item['name']).' · '.(int)$key.'</option>';

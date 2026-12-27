@@ -238,3 +238,19 @@
   border-radius:4px; padding:8px 12px; margin-bottom:8px; cursor:pointer;
 }
 .ym-open:focus-visible, .ym-dialog > button:focus-visible {outline:2px solid #00a4bd; outline-offset:2px}
+
+[data-ym-admin] .srow[hidden] {display:none!important}
+.ym-map-list {max-height:210px;overflow:auto}
+.ym-map-list .ym-map-content {padding:6px}
+.ym-canvas .ym-group {border:2px solid #00a4bd;background:#22282c;color:#fff;min-width:36px;height:36px;border-radius:50%;font:bold 14px monospace;cursor:pointer}
+.ym-canvas img.ym-custom-pin {max-width:none;cursor:pointer}
+
+.ym-canvas:has(.ym-pages) {position:relative;isolation:isolate}
+.ym-pages:not([hidden]) {position:absolute;z-index:1100;top:8px;left:50%;transform:translateX(-50%);width:max-content;max-width:calc(100% - 104px);border-radius:4px;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px;padding:6px;background:#22282c;color:white;font:13px system-ui}
+.ym-pages button {padding:5px 10px;border:1px solid #00a4bd;border-radius:4px;background:#22282c;color:white;cursor:pointer}
+.ym-pages button:disabled {opacity:.55}
+
+.ym-ol-popup {box-sizing:border-box;max-width:min(310px,75vw);max-height:210px;overflow:auto;background:#fff;color:#202427;border:1px solid #00798c;border-radius:4px;padding:8px 12px}
+.ym-ol-popup > button {float:right;margin-left:10px;cursor:pointer;background:transparent;color:inherit;border:0;font-size:20px}
+.ym-ol-popup a {color:#006777}
+.ym-ol-popup img {max-width:100%;height:auto}
