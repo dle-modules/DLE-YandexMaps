@@ -2,6 +2,8 @@
 namespace ymaps;
 defined("DATALIFEENGINE") || exit;
 
+require_once __DIR__.'/language.php';
+
 function point($input): ?array {
     if (is_string($input) && strlen($input) <= 512) {
         $input = json_decode(html_entity_decode($input, ENT_QUOTES, 'UTF-8'), true, 4);
@@ -18,16 +20,16 @@ function point($input): ?array {
 
 function ids(string $list, int $current=0): array {
     if ($list === '') return [];
-    if (strlen($list)>2048) throw new \InvalidArgumentException('Слишком длинный список ID');
+    if (strlen($list)>2048) throw new \InvalidArgumentException(t('error.list'));
     $result = [];
     foreach (explode(',', $list) as $token) {
         $token = trim($token);
         if ($token === 'this') $token = (string)$current;
         if (!preg_match('/^([1-9]\d{0,8})(?:-([1-9]\d{0,8}))?$/D', $token, $m))
-            throw new \InvalidArgumentException('Проверьте ID и контекст this');
+            throw new \InvalidArgumentException(t('error.context'));
         $a = (int)$m[1];
         $b = (int)($m[2] ?? $a);
-        if ($b<$a || $b-$a+count($result)>=1000) throw new \InvalidArgumentException('Диапазон вне лимита 1000 ID');
+        if ($b<$a || $b-$a+count($result)>=1000) throw new \InvalidArgumentException(t('error.range'));
         for ($i=$a; $i<=$b; $i++) $result[$i] = $i;
     }
     return $result;
@@ -45,7 +47,7 @@ function filters(array $preset, array $cats, int $post, int $cat): array {
             while ($todo) {
                 foreach ($children[array_pop($todo)] ?? [] as $child) {
                     if (isset($items[$child])) continue;
-                    if (count($items)>=2000) throw new \InvalidArgumentException('Слишком много подкатегорий');
+                    if (count($items)>=2000) throw new \InvalidArgumentException(t('error.children'));
                     $todo[] = $items[$child] = $child;
                 }
             }
@@ -57,7 +59,7 @@ function filters(array $preset, array $cats, int $post, int $cat): array {
 
 function narrowCategory(array $filter,int $id,array $cats): array {
     if (!isset($cats[$id]) || isset($filter['notCatId'][$id]) ||
-        ($filter['catId'] && !isset($filter['catId'][$id]))) throw new \InvalidArgumentException('Категория недоступна');
+        ($filter['catId'] && !isset($filter['catId'][$id]))) throw new \InvalidArgumentException(t('error.access'));
     $filter['catId'] = [$id=>$id];
     return $filter;
 }

@@ -2,7 +2,7 @@ const assets = new Map();
 const cdn = 'https://cdn.mmapps.ru/sdk/1.0.0/';
 const local = file => new URL('vendor/'+file,import.meta.url).href;
 
-function stylesheet(url) {
+function stylesheet(url,labels) {
   if (!assets.has(url)) assets.set(url,new Promise((resolve,reject)=>{
     const el=Object.assign(document.createElement('link'),{rel:'stylesheet',href:url});
     const timer=setTimeout(()=>el.onerror(),20000);
@@ -11,7 +11,7 @@ function stylesheet(url) {
       clearTimeout(timer);
       assets.delete(url);
       el.remove();
-      reject(Error('Не удалось загрузить ресурсы карты'));
+      reject(Error(labels?.['engine.resources'] ?? 'Не удалось загрузить ресурсы карты'));
     };
     document.head.append(el);
   }));
@@ -36,15 +36,15 @@ class Placemark {
 
 export async function load(c) {
   if (c.provider==='openlayers') {
-    const [ol]=await Promise.all([import(local('openlayers.js')),stylesheet(local('openlayers.css'))]);
+    const [ol]=await Promise.all([import(local('openlayers.js')),stylesheet(local('openlayers.css'),c.labels)]);
     return {Placemark,create:(...args)=>ol.create({bridge,content,popup},...args)};
   }
 
-  if (c.provider!=='mmapps') throw Error('Неизвестный движок карты');
+  if (c.provider!=='mmapps') throw Error((c.labels?.['engine.unknown'] ?? 'Неизвестный движок карты'));
   const probe=document.createElement('canvas').getContext('webgl2');
-  if (!probe) throw Error('Для Ммаппс требуется WebGL 2');
+  if (!probe) throw Error((c.labels?.['engine.webgl'] ?? 'Для Ммаппс требуется WebGL 2'));
   probe.getExtension('WEBGL_lose_context')?.loseContext();
-  const [sdk,,cluster]=await Promise.all([import(cdn+'index.js'),stylesheet(cdn+'index.css'),
+  const [sdk,,cluster]=await Promise.all([import(cdn+'index.js'),stylesheet(cdn+'index.css',c.labels),
     c.cluster ? import(local('supercluster.js')) : null]);
   return {Placemark,create:(...args)=>createMm(sdk,cluster?.default,...args)};
 }
@@ -167,7 +167,7 @@ async function createMm(sdk,Supercluster,host,c,p) {
       const image=new Image(w,h);
       image.src=style.iconImageHref;
       image.className='ym-custom-pin';
-      image.alt=content(props.hintContent||'').textContent||'Метка';
+      image.alt=content(props.hintContent||'').textContent||(c.labels?.['marker.title'] ?? 'Метка');
       image.onerror=()=>{
         // Recreate the SDK view with the provider's default marker.
         if (!disposed && m.objects.get(pin.id)) pin.update({renderer:()=>null});
@@ -227,7 +227,7 @@ async function createMm(sdk,Supercluster,host,c,p) {
               el.type='button';
               el.className='ym-group';
               el.textContent=f.properties.point_count;
-              el.setAttribute('aria-label','Показать публикации: '+el.textContent);
+              el.setAttribute('aria-label',(c.labels?.['engine.show'] ?? 'Показать публикации')+': '+el.textContent);
               return el;
             });
             pin.on('click',()=>camera.setView({center:toPoint(xy),zoom:index.getClusterExpansionZoom(f.id)},jump));

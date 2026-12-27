@@ -254,3 +254,17 @@
 .ym-ol-popup > button {float:right;margin-left:10px;cursor:pointer;background:transparent;color:inherit;border:0;font-size:20px}
 .ym-ol-popup a {color:#006777}
 .ym-ol-popup img {max-width:100%;height:auto}
+
+[data-ym-settings][dir=rtl] .ol-attribution,
+.ymaps-editor[dir=rtl] .ol-attribution,
+[data-ym-settings][dir=rtl] :is(input[type=number], [data-include], [data-filter], #ymaps-path, #ymaps-key, #ymaps-filterName),
+.ymaps-editor[dir=rtl] input[type=number],
+.ymaps[dir=rtl] input[type=number] {
+  direction: ltr;
+  text-align: left;
+}
+[data-ym-settings] :is(.srow__t, .sidenav span, .panel__f, .btn),
+.ymaps-editor .ym-row button {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}

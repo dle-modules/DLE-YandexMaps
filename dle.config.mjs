@@ -38,6 +38,7 @@ export default {
     'public/ymaps/map.css',
     'public/ymaps/icon.svg',
     'engine/modules/ymaps/*.php',
+    'engine/modules/ymaps/language/*.lng',
     'public/ymaps/pin-*.png',
     'public/ymaps/templates/*.tpl',
   ],
@@ -59,6 +60,77 @@ export default {
     }
     const parts = xml.split('{ymaps_icon}')
     if (parts.length !== 3) throw new Error('В ymaps.xml нужны два маркера {ymaps_icon}')
-    return parts.join(symbol)
+    return localizeNotice(parts.join(symbol), input, files)
   },
+}
+const codes = {
+  Arabic:'ar', Armenian:'hy', Belarusian:'be', Chinese:'zh', Czech:'cs', English:'en',
+  French:'fr', German:'de', Hebrew:'he', Hindi:'hi', Indonesian:'id', Italian:'it',
+  Kazakh:'kk', Nederlands:'nl', Persian:'fa', Polish:'pl', Portuguese:'pt', Romanian:'ro',
+  Russian:'ru', Spanish:'es', Thai:'th', Turkish:'tr', Ukrainian:'uk', Uzbek:'uz', Vietnamese:'vi'
+}
+
+// DLE processes [lang] in the plugin notice. Keep the seven code samples shared
+// so the serialized article fits in the TEXT column even after BBCode processing.
+async function localizeNotice(xml, input, files) {
+  const packs = {}
+  let reference
+  for (const [name,code] of Object.entries(codes)) {
+    const path = 'engine/modules/ymaps/language/'+name+'.lng'
+    if (!files.includes(path)) throw Error('Missing language file: '+path)
+    const source = await readFile(join(input,path),'utf8')
+    const messages = {}
+    for (const line of source.split(/\r?\n/)) {
+      if (!line.trimStart().startsWith("'")) continue
+      const match = line.match(/^    '([\w.]+)' => '((?:[^'\\]|\\['\\])+)',$/)
+      if (!match || Object.hasOwn(messages,match[1]) || !match[2].trim() || /[⁇�]/.test(line)) {
+        throw Error(path+' invalid or duplicate entry: '+line)
+      }
+      messages[match[1]] = match[2].replace(/\\(['\\])/g,'$1')
+    }
+    const signature = Object.keys(messages).sort().map(key =>
+      key+':'+(messages[key].match(/\{\w+\}/g) || []).sort().join(',')).join('\n')
+    reference ??= signature
+    if (!signature || signature!==reference) throw Error(path+' inconsistent keys or placeholders')
+    const literals = {
+      'filter.help':['ymName','all'], 'filter.example':['cafe'],
+      'filter.categoryHelp':['this'], 'filter.postHelp':['this','fullstory.tpl'],
+      'error.context':['this'], 'error.defaults':['0','all'], 'error.boolean':['true','false'],
+      'error.preset':['islands#'], 'error.template':['500'], 'error.range':['1000'],
+      'icon.uploadHelp':['PNG','WebP','512 × 512'], 'error.dimensions':['PNG','WebP','512 × 512'],
+      'error.format':['PNG','WebP'], 'icon.pathHelp':['/public/ymaps/','/uploads/ymaps/'],
+      'error.read':['engine/data/ymaps.json'], 'doc.city':['ymName=city'], 'engine.webgl':['WebGL 2']
+    }
+    for (const [key,tokens] of Object.entries(literals)) {
+      for (const token of tokens) {
+        if (!messages[key]?.includes(token)) throw Error(path+' '+key+' missing '+token)
+      }
+    }
+    const colors = Object.keys(messages).filter(key => key.startsWith('color.'))
+    if (new Set(colors.map(key => messages[key].trim())).size !== 16) throw Error(path+' expected 16 distinct colors')
+    packs[code] = messages
+  }
+  return xml.replace(/<notice><!\[CDATA\[([\s\S]*?)\]\]><\/notice>/, (_,body) => {
+    const parts = body.split(/(<pre><code>.*?<\/code><\/pre>)/g)
+    const headings = ['article','layout','all','city','editor','data','remote']
+    if (parts.length!==15) throw Error('Expected seven map examples')
+    const notice = parts.map((part,i) => {
+      if (i%2) return part
+      return Object.entries(packs).map(([code,m]) => {
+        const text = key => m['doc.'+key].replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
+        let html = ''
+        if (code==='ru') html=part.trim()
+        else if (i===14) html='<p>'+text('check')+'</p><p>'+text('update')+'</p>'
+        else {
+          if (!i) html='<h3>OpenLayers + OpenStreetMap / Yandex Maps / MMaps</h3>'+
+            ['field','map','point','template'].map(key=>'<p>'+text(key)+'</p>').join('')
+          const suffix = [' · fullstory.tpl',' · public/ymaps/templates/detail.tpl → ymaps/detail.tpl','','',' · addnews.tpl',' · .ymaps-data (JSON)','']
+          html+='<p>'+text(headings[i/2])+suffix[i/2]+'</p>'
+        }
+        return '[lang='+code+']'+html+'[/lang]'
+      }).join('')
+    }).join('\n')
+    if (Buffer.byteLength(notice)>63000) throw Error('Plugin documentation exceeds TEXT budget')
+    return '<notice><![CDATA['+notice+']]></notice>'
+  })
 }

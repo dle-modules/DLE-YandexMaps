@@ -27,7 +27,9 @@ const point=xy=>new Feature(new Point(xy));
 
 export function create({bridge,content,popup},host,c,p) {
   const view=new View({center:project([p.lat,p.lon]),zoom:p.zoom,maxZoom:19,constrainResolution:true,multiWorld:true});
-  const toolbar=controls({zoom:c.controls.includes('zoomControl'),rotate:false,attributionOptions:{collapsible:false}});
+  const toolbar=controls({zoom:c.controls.includes('zoomControl'),rotate:false,
+    zoomOptions:c.labels ? {zoomInTipLabel:c.labels['map.zoom']+' +',zoomOutTipLabel:c.labels['map.zoom']+' −'} : {},
+    attributionOptions:{collapsible:false}});
   if(c.controls.includes('scale')) toolbar.push(new ScaleLine());
   const m=new MapView({target:host,view,controls:toolbar,
     interactions:interactions({mouseWheelZoom:false,altShiftDragRotate:false,pinchRotate:false}),
@@ -69,7 +71,7 @@ export function create({bridge,content,popup},host,c,p) {
   const panel=document.createElement('div');
   panel.className='ym-ol-popup';
   const close=Object.assign(document.createElement('button'),{type:'button',textContent:'×'});
-  close.setAttribute('aria-label','Закрыть');
+  close.setAttribute('aria-label',c.labels?.['engine.close'] ?? 'Закрыть');
   const balloon=new Overlay({element:panel,positioning:'bottom-center',offset:[0,-16],autoPan:true});
   // Keep the popup close gesture out of OpenLayers' double-click detector.
   panel.onpointerdown=e=>e.stopPropagation();

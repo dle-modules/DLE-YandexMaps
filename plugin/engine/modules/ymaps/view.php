@@ -28,8 +28,8 @@ function assets(): void {
     echo '<link rel="stylesheet" href="'.$base.'map.css"><script defer src="'.$base.'map.js"></script>';
 }
 
-function editor(array $c): void {
-    if ($c['field']) echo '<span hidden data-ym-editor="'.h(json(browser($c,true))).'"></span>';
+function editor(array $c, bool $admin=false): void {
+    if ($c['field']) echo '<span hidden data-ym-editor="'.h(json(browser($c,true)+($admin ? clientLanguage(false) : []))).'"></span>';
 }
 
 function render(array $c,array $collection,bool $onlyJson): void {
