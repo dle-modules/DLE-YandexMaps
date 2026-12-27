@@ -45,10 +45,21 @@ try {
     }
     check(str_contains($meta['notice'],'fullstory.tpl'));
     check(is_file('public/ymaps/map.js'));
-    check($db->super_query("SELECT COUNT(*) n FROM ymtest_plugins_files")['n']==12);
+    check($db->super_query("SELECT COUNT(*) n FROM ymtest_plugins_files")['n']==13);
     check($db->super_query("SELECT active FROM ymtest_plugins")['active']==1);
     $form=['field'=>'geo','key'=>'','styles'=>'{"0":{"preset":"islands#blueIcon"}}','presets'=>'{"all":{"limit":5}}','complete'=>'1'];
     require_once 'engine/modules/ymaps/view.php';
+    foreach (ymaps\LANGUAGES as $language) check(count(ymaps\dictionary($language))>200,$language);
+    foreach (ymaps\LANGUAGES as $language) {
+        $core=$z->getFromName("upload/language/$language/adminpanel.lng");
+        check(preg_match("~'language_code'\\s*=>\\s*['\"]([a-z]+)['\"]~",$core,$match),$language);
+        $code=$match[1];
+        $response=shell_exec("curl -sS -e http://127.0.0.1:8383/custom.php?mod=plugins -d 'action=docview&id=1&user_hash=test&testLanguage=$code' http://127.0.0.1:8383/");
+        $doc=json_decode($response,true)['content'] ?? '';
+        check(str_contains($doc,'fullstory.tpl') && !str_contains($doc,'[lang=') && substr_count($doc,'ymMode=')===3,$language.substr(strip_tags($response),0,300));
+        if ($language!=='Russian') check(str_contains(html_entity_decode($doc),ymaps\dictionary($language)['doc.article']),$language);
+    }
+    echo "25 DLE documents PASS\n";
     $fresh=ymaps\settings(false);
     check($fresh['provider']==='openlayers' && $fresh['editorProvider']==='auto');
     check(ymaps\browser(ymaps\settings(),true)['provider']==='openlayers');
@@ -63,6 +74,21 @@ try {
         check(is_file('engine/data/ymaps.json')===($url==='admin'),$url.substr(strip_tags($response),0,100));
     }
     check(!str_contains(file_get_contents('engine/data/ymaps.json'),'user_hash'));
+    $baseline=ymaps\settings(false);
+    foreach (ymaps\LANGUAGES as $language) {
+        $messages=ymaps\dictionary($language);
+        $payload=['testLanguage'=>$language,'user_hash'=>'test','provider'=>'openlayers']+$form;
+        foreach (['settings.saved'=>$payload,'error.center'=>['height'=>'0']+$payload] as $key=>$post) {
+            $body=escapeshellarg(http_build_query($post));
+            $html=shell_exec("curl -sS -d $body http://127.0.0.1:8383/admin");
+            check(str_contains($html,ymaps\h($messages[$key])),"$language $key");
+        }
+        $json=shell_exec("curl -sS -F testLanguage=$language -F user_hash=test -F ymIcon=@/repo/tests/fixture.php http://127.0.0.1:8383/admin");
+        check((json_decode($json,true)['error'] ?? null)===$messages['error.dimensions'],"$language upload");
+        $expected=array_replace($baseline,['provider'=>'openlayers']);
+        check(ymaps\settings(false)===$expected,"$language values");
+    }
+    echo "25 admin forms and validation errors PASS\n";
     foreach (array_keys(ymaps\PROVIDERS) as $name) {
         $saved=ymaps\settings(false);
         $saved['provider']=$name;
@@ -134,6 +160,7 @@ foreach ($xml->file as $file) {
         $src = $apply->invoke(null,$name,$src,['action'=>(string)$op['action'],'replacecount'=>0,'searchcount'=>1,'searchcode'=>(string)$op->searchcode,'replacecode'=>(string)$op->replacecode]);
     }
     if ($name==='engine/inc/plugins.php') check(substr_count($src,'?mod=ymaps')===1);
+    elseif ($name==='engine/inc/include/functions.inc.php') check(substr_count($src,"ymaps\\t('plugin.name')")===1);
     elseif ($name==='engine/skins/default.skin.php') check(substr_count($src,"\$icons['ymaps'] = \$icon;")===1);
     elseif ($name==='engine/modules/show.full.php') check(substr_count($src,'ymaps\cards')===1);
     else check(substr_count($src,'ymaps\checkSubmission')===1);

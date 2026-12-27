@@ -14,9 +14,14 @@ $member_id=['user_group'=>1];
 $is_loged_in=true;
 $dle_login_hash='test';
 $_SERVER['REQUEST_METHOD']='GET';
+$selected_language=$argv[3] ?? 'Russian';
 $config=['version_id'=>'22.0','admin_path'=>'test.php','http_home_url'=>'https://example.test/'];
 $cat_info=[1=>['name'=>'Город']];
-if ($argv[1]==='admin') {
+if ($argv[1]==='localized') {
+    ymaps\editor(['field'=>'geo','editor'=>false]+ymaps\DEFAULTS,true);
+    echo '<input type="text" name="xfield[geo]">';
+}
+if (in_array($argv[1],['admin','localized'],true)) {
     require ENGINE_DIR.'/inc/ymaps.php';
     exit;
 }
